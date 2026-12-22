@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '1.4.0'; // release.py and build.sh read this
+const VERSION = '1.4.2'; // release.py and build.sh read this
 /* Sling Sled. Sections: save, catalogue, models, course generator, physics, view, input, sound, interface, loop */
 {
 const $ = id => document.getElementById(id), T = THREE, M = Math;
@@ -21,7 +21,7 @@ const buzz = ms => { if (S.vib) try { NAT ? NAT.buzz(ms) : navigator.vibrate && 
 /* ---------- catalogue ---------- */
 const RIDERS = [
   { id: 'pip', n: 'Pip', c: 0, d: 'Small, round-headed and always up for one more run. No special skill.', k: {} },
-  { id: 'waddle', n: 'Waddle', c: 45, d: 'A very round penguin in a very warm hat. Ice speeds her up, and drag is 8% lower.', k: { ice: 5, drag: .92 } },
+  { id: 'waddle', n: 'Waddle', c: 45, d: 'A very round penguin in a very warm hat. Ice speeds him up, and drag is 8% lower.', k: { ice: 5, drag: .92 } },
   { id: 'dot', n: 'Dot', c: 75, d: 'Tiny hamster. So light that snow friction is 12% lower.', k: { fr: .88 } },
   { id: 'bruno', n: 'Bruno', c: 110, d: 'Big barrel of a bear. Loses 35% less speed in a crash.', k: { hit: .65 } },
   { id: 'saffron', n: 'Saffron', c: 190, d: 'Slim fox. Turns 25% quicker and draws coins from further away.', k: { steer: 1.25, mag: 1.25 } },
@@ -36,7 +36,7 @@ const SLEDS = [
   { id: 'rocket', n: 'Rocket Sled', c: 420, d: 'Fires its rocket for 2 seconds after every launch.', k: { start: 2, drag: .92 } },
   { id: 'glider', n: 'Snow Glider', c: 680, d: 'Winged. Hangs in the air longer and has 15% less drag.', k: { air: .62, drag: .85 } }];
 // side rockets: bought with gems before a run, each step adds to the last. t = seconds of fuel, k = thrust
-const ROCKETS = [{ n: 'Spark', t: 3, k: 1, g: 2 }, { n: 'Blast', t: 6, k: 1.1, g: 2 }, { n: 'Comet', t: 10, k: 1.2, g: 3 }, { n: 'Nova', t: 15, k: 1.35, g: 5 }];
+const ROCKETS = [{ n: 'Spark', t: 3, k: 1, g: 1 }, { n: 'Blast', t: 6, k: 1.1, g: 1 }, { n: 'Comet', t: 10, k: 1.2, g: 1 }, { n: 'Nova', t: 15, k: 1.35, g: 1 }];
 const UPS = [
   { id: 'bands', g: 'Sled', n: 'Slingshot bands', d: 'Faster launch', c: 10 }, { id: 'wax', g: 'Sled', n: 'Runner wax', d: 'Less snow friction', c: 12 },
   { id: 'runners', g: 'Sled', n: 'Wide runners', d: 'Slows less in powder and mud', c: 10 }, { id: 'frame', g: 'Sled', n: 'Strong frame', d: 'Loses less speed in crashes', c: 10 },
@@ -46,7 +46,7 @@ const UMAX = 8, ucost = (u, l) => M.round(u.c * M.pow(1.5, l));
 let K; // current stats
 function stats() {
   const u = i => S.up[i] || 0, a = RIDERS.find(r => r.id === S.rider).k, b = SLEDS.find(r => r.id === S.sled).k, m = k => (a[k] || 1) * (b[k] || 1);
-  K = { v0: 39 + u('bands') * 2.6, fr: (1 - .055 * u('wax')) * m('fr'), terr: (1 - .075 * u('runners')) * m('terr'), hit: (1 - .07 * u('frame')) * m('hit'), steer: (1.12 + u('agility') * .07) * m('steer'), drag: (1 - .04 * u('tuck')) * m('drag'), mag: (2.4 + u('magnet') * .35) * m('mag'), boost: (1 + .07 * u('boost')) * m('boost'), ice: a.ice || 0, rocket: a.rocket || 1, luck: b.luck || 0, start: b.start || 0, air: m('air') };
+  K = { v0: 39 + u('bands') * 2.6, fr: (1 - .055 * u('wax')) * m('fr'), terr: (1 - .075 * u('runners')) * m('terr'), hit: (1 - .07 * u('frame')) * m('hit'), steer: (1.3 + u('agility') * .08) * m('steer'), drag: (1 - .04 * u('tuck')) * m('drag'), mag: (2.4 + u('magnet') * .35) * m('mag'), boost: (1 + .07 * u('boost')) * m('boost'), ice: a.ice || 0, rocket: a.rocket || 1, luck: b.luck || 0, start: b.start || 0, air: m('air') };
 }
 
 /* ---------- renderer ---------- */
@@ -94,10 +94,10 @@ const scarf = (r, y, col, t = .1) => [[G.tor(r, t), col, [0, y, 0], [M.PI / 2, 0
 const RB = {
   pip: { size: .9, hy: 1.02, arm: { x: .34, y: .66, r: .12, l: .26, c: 0xe2402b, h: 0xffffff }, // small, round-headed kid in a puffy coat
     body: [[G.sph(.36), 0xe2402b, [0, .36, 0], [0, 0, 0], [1, .85, .95]], [G.sph(.32), 0xe2402b, [0, .6, 0], [0, 0, 0], [1, .75, .95]], ...legs(.18, .13, .34, 0x24495a, 0x7b4d2e), ...scarf(.27, .78, 0xf6b21b)],
-    head: [[G.sph(.42), 0xf2bd95], [G.sph(.4), 0x7b4d2e, [0, .02, .08]], ...beanie(.42, .14, 0x2a8f86, 0xffffff), [G.sph(.06, 8), 0xe89a78, [0, -.07, -.43]], ...eyes(-.01, -.39, .15, .065), [G.sph(.07, 8), 0xf0958a, [-.25, -.13, -.32]], [G.sph(.07, 8), 0xf0958a, [.25, -.13, -.32]]] },
+    head: [[G.sph(.42), 0xf2bd95], [G.sph(.4), 0x7b4d2e, [0, .02, .08]], ...beanie(.42, .23, 0x2a8f86, 0xffffff), [G.sph(.06, 8), 0xe89a78, [0, -.07, -.43]], ...eyes(-.01, -.39, .15, .065), [G.sph(.07, 8), 0xf0958a, [-.25, -.13, -.32]], [G.sph(.07, 8), 0xf0958a, [.25, -.13, -.32]]] },
   waddle: { size: 1.08, hy: .95, arm: { x: .6, y: .86, r: .12, l: .36, c: 0x22323d, h: 0xe2402b, flat: 1 }, // one big egg with a face, wrapped up warm
     body: [[G.sph(.66, 20), 0x22323d, [0, .68, .04], [0, 0, 0], [1, 1.1, .92]], [G.sph(.56, 18), 0xffffff, [0, .52, -.14], [0, 0, 0], [.92, .95, .9]], ...[-.24, .24].map(x => [G.sph(.19, 10), 0xf08a24, [x, .13, -.55], [0, 0, 0], [.95, .55, 1.5]]), [G.cone(.16, .3, 6), 0x22323d, [0, .22, .66], [2, 0, 0], [1.2, 1, .6]]],
-    head: [[G.sph(.6, 20), 0x22323d, [0, .1, .04], [0, 0, 0], [1, .92, .95]], [G.sph(.36, 14), 0xffffff, [-.17, .06, -.27]], [G.sph(.36, 14), 0xffffff, [.17, .06, -.27]], ...eyes(.13, -.57, .19, .1), [G.cone(.11, .2, 8), 0xf08a24, [0, .0, -.68], [-M.PI / 2, 0, 0], [1.4, 1, .75]], [G.sph(.09, 8), 0xff9fa8, [-.35, -.05, -.5], [0, 0, 0], [1, .65, .5]], [G.sph(.09, 8), 0xff9fa8, [.35, -.05, -.5], [0, 0, 0], [1, .65, .5]], ...beanie(.46, .43, 0x3fa7d6, 0xffffff), [G.tor(.56, .13), 0xe2402b, [0, -.24, .02], [M.PI / 2, 0, 0], [1, .95, 1]], [G.box(.22, .5, .1), 0xe2402b, [.3, -.42, -.52], [-.15, 0, .15]], [G.box(.22, .09, .11), 0xffffff, [.32, -.6, -.55], [-.15, 0, .15]], ...[-1, 1].map(s => [G.sph(.17, 10), 0xffffff, [s * .57, .14, .02], [0, 0, 0], [.6, 1, 1]])] },
+    head: [[G.sph(.6, 20), 0x22323d, [0, .1, .04], [0, 0, 0], [1, .92, .95]], [G.sph(.5, 26), 0xffffff, [0, .03, -.2], [0, 0, 0], [1, .74, .88]], ...[-1, 1].flatMap(s => [[G.sph(.1, 16), 0x16262b, [s * .2, .1, -.597], [0, -s * .37, 0], [1, 1.2, .5]], [G.sph(.034, 10), 0xffffff, [s * .2 - .03, .15, -.645]], [G.sph(.016, 8), 0xffffff, [s * .2 + .035, .06, -.645]], [G.sph(.085, 14), 0xff9fa8, [s * .345, -.045, -.505], [0, -s * .72, 0], [1, .62, .3]]]), [G.cone(.1, .2, 18), 0xf08a24, [0, -.005, -.71], [-M.PI / 2, 0, 0], [1.35, 1, .75]], ...beanie(.46, .43, 0x3fa7d6, 0xffffff), [G.tor(.56, .13), 0xe2402b, [0, -.24, .02], [M.PI / 2, 0, 0], [1, .95, 1]], [G.box(.22, .5, .1), 0xe2402b, [.3, -.42, -.52], [-.15, 0, .15]], [G.box(.22, .09, .11), 0xffffff, [.32, -.6, -.55], [-.15, 0, .15]], ...[-1, 1].map(s => [G.sph(.17, 10), 0xffffff, [s * .57, .14, .02], [0, 0, 0], [.6, 1, 1]])] },
   dot: { size: .8, hy: .74, arm: { x: .3, y: .56, r: .08, l: .14, c: 0xd99a55, h: 0xffe3c2 }, // tiny hamster, all cheeks
     body: [[G.sph(.4), 0xd99a55, [0, .38, 0], [0, 0, 0], [1.05, .9, 1]], [G.sph(.3), 0xfff1de, [0, .34, -.16]], [G.sph(.42), 0x7a4fb0, [0, .33, .03], [0, 0, 0], [1.02, .55, 1.02]], ...legs(.17, .08, .1, 0xd99a55, 0xffb8a8, -.36)],
     head: [[G.sph(.4), 0xd99a55, [0, .12, 0], [0, 0, 0], [1.12, .95, 1]], [G.sph(.24), 0xfff1de, [-.2, .0, -.2]], [G.sph(.24), 0xfff1de, [.2, .0, -.2]], [G.sph(.15, 10), 0xd99a55, [-.32, .48, .02], [0, 0, 0], [1, 1, .5]], [G.sph(.15, 10), 0xd99a55, [.32, .48, .02], [0, 0, 0], [1, 1, .5]], [G.sph(.09, 8), 0xffb8a8, [-.32, .48, -.06], [0, 0, 0], [1, 1, .4]], [G.sph(.09, 8), 0xffb8a8, [.32, .48, -.06], [0, 0, 0], [1, 1, .4]], ...eyes(.19, -.36, .17, .085), [G.sph(.05, 8), 0xff8f8f, [0, .08, -.44]], [G.box(.09, .09, .04), 0xffffff, [0, -.04, -.42]], ...scarf(.32, -.16, 0x7a4fb0, .08)] },
@@ -112,7 +112,7 @@ const RB = {
     head: [[G.sph(.24), 0xf2c14e, [0, .04, 0], [0, 0, 0], [1, .95, 1]], [G.cap(.15, .22), 0xf7dc9b, [0, -.04, -.26], [M.PI / 2, 0, 0]], ...[-1, 1].flatMap(s => [[G.cyl(.03, .035, .26, 6), 0xf2c14e, [s * .1, .34, .02]], [G.sph(.06, 8), 0x6b4423, [s * .1, .49, .02]], [G.sph(.11, 8), 0xf2c14e, [s * .3, .14, .05], [0, 0, s * .5], [1.6, .6, .5]], [G.sph(.025, 6), 0x6b4423, [s * .06, -.02, -.52]]]), ...eyes(.11, -.17, .17, .065)] },
   moss: { size: 1.25, hy: 1.12, arm: { x: .66, y: 1.02, r: .2, l: .72, c: 0xd9eef2, h: 0x5b8fa3 }, // pear-shaped yeti with long arms and no neck
     body: [[G.sph(.68, 16), 0xd9eef2, [0, .56, .08], [0, 0, 0], [1.05, .85, .95]], [G.sph(.54), 0xd9eef2, [0, .98, .05]], ...Array.from({ length: 11 }, (_, i) => { const a = i * .571; return [G.cone(.17, .36, 5), i % 2 ? 0xc3e0e7 : 0xb2d5de, [M.sin(a) * .62, .34, .08 + M.cos(a) * .56], [M.PI - M.cos(a) * .5, 0, M.sin(a) * .5]]; }), ...legs(.34, .17, .16, 0xbfdde4, 0x5b8fa3, -.6)],
-    head: [[G.sph(.47), 0xd9eef2, [0, .1, 0], [0, 0, 0], [1, 1.1, 1]], [G.sph(.36), 0x6fa4b8, [0, .06, -.17], [0, 0, 0], [1, 1, .95]], ...[-1, 1].map(s => [G.cone(.1, .42, 7), 0xf0d9a8, [s * .38, .48, 0], [0, 0, -s * .55]]), [G.cone(.18, .34, 5), 0xd9eef2, [0, .68, -.02], [-.35, 0, 0]], ...eyes(.16, -.49, .13, .075), [G.box(.07, .12, .04), 0xffffff, [-.1, -.13, -.5]], [G.box(.07, .12, .04), 0xffffff, [.1, -.13, -.5]]] },
+    head: [[G.sph(.47), 0xd9eef2, [0, .1, 0], [0, 0, 0], [1, 1.1, 1]], [G.sph(.36), 0x6fa4b8, [0, .06, -.17], [0, 0, 0], [1, 1, .95]], ...[-1, 1].map(s => [G.cone(.1, .42, 7), 0xf0d9a8, [s * .38, .48, 0], [0, 0, -s * .55]]), [G.cone(.18, .34, 5), 0xd9eef2, [0, .68, -.02], [-.35, 0, 0]], ...eyes(.16, -.49, .13, .075), [G.box(.07, .12, .05), 0xffffff, [-.075, -.05, -.505], [.2, 0, 0]], [G.box(.07, .12, .05), 0xffffff, [.075, -.05, -.505], [.2, 0, 0]]] },
   bolt: { size: 1.05, hy: 1.24, arm: { x: .5, y: .86, r: .08, l: .42, c: 0x9db6bd, h: 0xe2402b }, // square robot
     body: [[G.box(.86, .74, .62), 0x3f7f8c, [0, .52, 0]], [G.box(.62, .42, .06), 0xe9f3f5, [0, .56, -.33]], ...[[-.17, 0xe2402b], [0, 0xf6b21b], [.17, 0x3fe0c0]].map(p => [G.cyl(.065, .065, .06, 10), p[1], [p[0], .62, -.37], [M.PI / 2, 0, 0]]), [G.box(.42, .07, .05), 0x2b4b55, [0, .44, -.37]], [G.cyl(.12, .12, .14, 10), 0x2b4b55, [0, .94, 0]], ...[-.26, .26].flatMap(x => [[G.box(.22, .2, .6), 0x2b4b55, [x, .14, -.5]], [G.cyl(.19, .19, .24, 12), 0x9db6bd, [x, .19, -.86], [0, 0, M.PI / 2]]])],
     head: [[G.box(.9, .56, .6), 0x9db6bd], [G.box(.76, .34, .06), 0x12303a, [0, .02, -.31]], ...eyes(.03, -.34, .18, .09, 0x7dffe0), [G.cyl(.025, .025, .34, 6), 0x2b4b55, [.2, .42, 0]], [G.sph(.1, 10), 0xe2402b, [.2, .62, 0]], [G.cyl(.13, .13, 1.06, 10), 0x2b4b55, [0, 0, 0], [0, 0, M.PI / 2]]] }
@@ -524,10 +524,10 @@ function step(dt) {
   for (const k of ['bt', 'rk', 'mg', 'sh']) P[k] = M.max(0, P[k] - dt); if (P.shUsed !== undefined && P.t - P.shUsed > .5) { P.sh = 0; P.shUsed = undefined; }
   // steering: the stick turns the sled and the sled goes where it points. Held over, it keeps turning, up to MAXTURN. Let go and it eases back to straight.
   const icy = P.gr && P.surf === 'ice', x = P.st === 'run' ? P.jx : 0, ax = M.abs(x), roll = clamp(P.v / 5, 0, 1); // no speed, no turning
-  const top = lerp(.2, MAXTURN, M.pow(ax, 1.6)), rate = K.steer * SENS[S.sens][1] * clamp(38 / M.max(P.v, 1), .62, 1.15) * (icy ? .6 : P.gr ? 1 : .55) * roll;
-  let om; if (ax > .06) { om = M.sign(x) * M.pow(ax, 1.6) * rate; if (P.th * x < 0) om *= 1.7; else if (M.abs(P.th) > top) om = -M.sign(x) * M.min(1.2, (M.abs(P.th) - top) * 4) * roll; } else om = -P.th * (P.gr ? 2.4 : .8) * roll;
-  P.om = lerp(P.om, om, 1 - M.exp(-dt * 11)); P.th = clamp(P.th + P.om * dt, -MAXTURN, MAXTURN);
-  P.ph = lerp(P.ph, P.th, 1 - M.exp(-dt * (icy ? 2.6 : P.gr ? 9 : 2.2))); // travel follows the nose: the sled carries momentum, and drifts on ice
+  const top = lerp(.2, MAXTURN, M.pow(ax, 1.6)), rate = K.steer * SENS[S.sens][1] * clamp(38 / M.max(P.v, 1), .62, 1.15) * (icy ? .8 : P.gr ? 1 : .8) * roll;
+  let om; if (ax > .06) { om = M.sign(x) * M.pow(ax, 1.6) * rate; if (P.th * x < 0) om *= 2; else if (M.abs(P.th) > top) om = -M.sign(x) * M.min(1.2, (M.abs(P.th) - top) * 4) * roll; } else om = clamp(-P.th * (P.gr ? 8 : 3.5), -3, 3) * roll; // let go: snap back to straight
+  P.om = lerp(P.om, om, 1 - M.exp(-dt * 20)); P.th = clamp(P.th + P.om * dt, -MAXTURN, MAXTURN);
+  P.ph = lerp(P.ph, P.th, 1 - M.exp(-dt * (icy ? 5 : P.gr ? 18 : 6))); // travel follows the nose: the sled carries momentum, and drifts on ice
   P.on = P.burn && P.fuel > 0 && P.st === 'run'; if (P.on) { if (S.mount) { S.mount = 0; save(); } P.fuel -= dt; if (P.fuel <= 0) { P.fuel = 0; P.on = false; ev.empty(); } }
   P.surf = ''; if (P.gr) { for (const p of C.patches) { if (p.s0 > P.s) break; if (P.s < p.s1 && P.u > p.u0 - .4 && P.u < p.u1 + .4) { P.surf = p.k; if (p.k === 'boost' && P.last !== p) { P.last = p; P.bt = .4; ev.boost(); } } } if (!P.surf && C.trail(P.s, P.u) < 8.5) P.surf = 'trail'; for (const p of C.ramps) if (P.s >= p.s0 && P.s <= p.s1 && M.abs(P.u - p.u) < p.w + .4 && P.lastR !== p) { P.lastR = p; P.bt = .45; ev.boost(); } }
   const thrust = (P.bt > 0 ? 36 * K.boost : 0) + (P.rk > 0 ? 16 * K.boost : 0) * (P.v > 76 ? .2 : 1) + (P.on ? 17 * K.boost * ROCKETS[P.tier - 1].k * (P.v > 80 ? .25 : 1) : 0), drag = .00105 * K.drag * P.v * P.v;
@@ -537,7 +537,7 @@ function step(dt) {
     if (P.rk > 0 || P.on) fr *= .3; P.v = clamp(P.v + (-GR * sl / n - fr - drag + thrust) * dt, 0, 96);
     if (P.st === 'done') P.v = M.max(0, P.v - (9 + P.v * .6) * dt);
     // a cross slope bends the path downhill, so mountainsides steer you back into the valley
-    const cross = gu * c - gs * z; let bend = -GR * (M.abs(cross) > .12 ? cross : 0) * .55 / M.max(P.v, 9); if (gs > .5) bend += (gu > 0 ? -1 : 1) * 1.6; bend = clamp(bend, -3.2, 3.2) * roll * dt; P.ph = clamp(P.ph + bend, -MAXTURN, MAXTURN); P.th = clamp(P.th + bend, -MAXTURN, MAXTURN);
+    const cross = gu * c - gs * z; let bend = -GR * (M.abs(cross) > .18 ? cross : 0) * .4 / M.max(P.v, 9); if (gs > .5) bend += (gu > 0 ? -1 : 1) * 1.6; bend = clamp(bend, -3.2, 3.2) * roll * dt; P.ph = clamp(P.ph + bend, -MAXTURN, MAXTURN); P.th = clamp(P.th + bend, -MAXTURN, MAXTURN);
     const os = P.s, ou = P.u, h = P.v / n, vs = h * M.cos(P.ph), r0 = rampAt(os, ou); P.s += vs * dt; P.u += h * M.sin(P.ph) * dt; P.uv = h * M.sin(P.ph);
     let r1 = rampAt(P.s, P.u); if (r1 - r0 > .6) { P.u = ou; P.ph *= -.35; P.th = P.ph; P.v *= .9; r1 = rampAt(P.s, P.u); } // the side of a ramp is a wall
     const g = C.terr(P.s, P.u) + r1, cur = (C.gs(P.s + 1, P.u) - C.gs(P.s - 1, P.u)) / 2;
@@ -608,8 +608,8 @@ cv.addEventListener('pointermove', e => {
 });
 function up(e) { if (mode === 'mini') { const q = GAMES[MG.id]; q.up && q.up(e); } if (!ptr || (e && e.pointerId !== ptr.id)) return; ptr = null; stick(); if (mode === 'aim') { if (P.pull > .15 && !(e && e.type === 'pointercancel')) fire(); else { P.pull = 0; P.aim = 0; setMode('home'); } } }
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-addEventListener('keydown', e => { if (e.key === 'ArrowLeft') kb = -1; if (e.key === 'ArrowRight') kb = 1; if (e.key === ' ' && mode === 'home') { P.pull = .9; fire(); } if (e.key === 'Escape') onBack(); if (e.key === 'ArrowUp' && !e.repeat) P.burn = 1; });
-addEventListener('keyup', e => { if (e.key === 'ArrowUp') P.burn = 0; else if (/^Arrow/.test(e.key)) kb = 0; });
+addEventListener('keydown', e => { if (e.key === 'ArrowLeft') kb = -1; if (e.key === 'ArrowRight') kb = 1; if (e.key === ' ' && mode === 'home') { P.pull = .9; fire(); } if (e.key === 'Escape') onBack(); if (e.key === 'ArrowUp' && !e.repeat) burn(); });
+addEventListener('keyup', e => { if (/^Arrow(Left|Right)/.test(e.key)) kb = 0; });
 function fire() { stats(); $('news').classList.add('hide'); P.s = -.4 - P.pull * 6.5; launch(); setMode('run'); task('run'); if (P.perfect) task('perfect'); tone(140, 520, .22, .3, 'sawtooth'); noise(2400, .5, .35); buzz(45); if (P.perfect) toast('Perfect launch!'); if (S.seen < 2) { $('steer').classList.remove('hide'); S.seen++; } }
 
 /* ---------- interface ---------- */
@@ -683,9 +683,10 @@ function drawTasks() {
   return `<h2 class="s">Today's tasks</h2><div class="tasks">` + S.tasks.map((t, i) => { const d = TASKS[t.id], done = t.p >= t.g; return `<div class="task ${t.c ? 'off' : ''}"><div><h3>${d[0](t.g)}</h3><div class="rbar"><i style="width:${t.p / t.g * 100}%"></i></div><p>${num(M.floor(t.p))} of ${num(t.g)}</p></div>${t.c ? '<button disabled>Claimed</button>' : done ? `<button data-c="${i}">Claim ${GEM}${d[2]}</button>` : `<button disabled>${GEM}${d[2]}</button>`}</div>`; }).join('') + `</div><p class="sm" style="margin:.6rem 0 0">New tasks arrive at midnight.</p><p class="sm" style="margin:.5rem 0 0">Spend gems on side rockets from the start screen, just before a run.</p>`;
 }
 function rockets() { // hold-to-burn button with a fuel ring
-  const on = mode === 'run' && P.st === 'run' && P.tier > 0 && P.fuel > 0, b = $('burn'); if (shown.burn !== on) { shown.burn = on; b.classList.toggle('hide', !on); } if (on) { const f = M.round(P.fuel / P.fmax * 100); if (shown.fuel !== f) { shown.fuel = f; b.style.setProperty('--f', f + '%'); $('bsec').textContent = P.fuel.toFixed(1) + 's'; } }
+  const on = mode === 'run' && P.st === 'run' && P.tier > 0 && P.fuel > 0, b = $('burn'); if (shown.burn !== on) { shown.burn = on; b.classList.toggle('hide', !on); } if (on) { if (shown.lit !== P.burn) { shown.lit = P.burn; b.classList.toggle('on', !!P.burn); $('bword').textContent = P.burn ? 'Stop' : 'Fire'; } const f = M.round(P.fuel / P.fmax * 100); if (shown.fuel !== f) { shown.fuel = f; b.style.setProperty('--f', f + '%'); $('bsec').textContent = P.fuel.toFixed(1) + 's'; } }
 }
-{ const b = $('burn'), off = () => { P.burn = 0; b.classList.remove('on'); }; b.addEventListener('pointerdown', e => { e.preventDefault(); audio(); P.burn = 1; b.classList.add('on'); noise(2600, .5, .35); tone(120, 500, .4, .16, 'sawtooth'); buzz(40); try { b.setPointerCapture(e.pointerId); } catch (x) { } }); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, off); }
+const burn = () => { if (mode !== 'run' || P.st !== 'run' || !(P.fuel > 0)) return; P.burn = P.burn ? 0 : 1; audio(); buzz(40); if (P.burn) { noise(2600, .5, .35); tone(120, 500, .4, .16, 'sawtooth'); } else tone(400, 160, .2, .1); }; // tap to fire, tap again to save the rest
+$('burn').addEventListener('pointerdown', e => { e.preventDefault(); burn(); });
 const spent = () => ROCKETS.slice(0, S.mount).reduce((a, q) => a + q.g, 0);
 function drawMount() { // start screen: add, upgrade or take off
   const q = ROCKETS[S.mount], has = S.mount ? ROCKETS[S.mount - 1] : null; $('mtext').innerHTML = has ? `${has.n} rockets, ${has.t}s of fuel` : 'Side rockets for this run'; const b = $('madd'); b.innerHTML = q ? `${has ? 'Upgrade to ' + q.n : 'Add rockets'} ${GEM}${q.g}` : 'Fully upgraded'; b.disabled = !q || S.gems < q.g; $('moff').classList.toggle('hide', !has);
@@ -777,10 +778,10 @@ const GAMES = {
     hat(st, c) { const r = c.r, p = c.o.position; mput([[G.cyl(.5, .5, .75, 14), 0x16262b, [0, .5, 0]], [G.cyl(.85, .85, .1, 14), 0x16262b, [0, .12, 0]], [G.cyl(.52, .52, .16, 14), 0xe2402b, [0, .25, 0]]], p.x, p.y + r * .86, 0); mput([[G.cone(.14, .8, 7), 0xf08a24, [0, 0, .35], [M.PI / 2, 0, 0]], [G.sph(.1, 8), 0x16262b, [-.27, .24, -.02]], [G.sph(.1, 8), 0x16262b, [.27, .24, -.02]]], p.x, p.y, r * .95); tone(523, 1047, .4, .16, 'triangle'); },
     down() { const c = MG.st.on; if (c && !c.v && MG.live) { c.v = 1; tone(500, 200, .18, .08); } } },
   hats: { n: 'Hat shuffle', how: 'Watch the hat with the gem, then tap it', time: 0, make() {
-    mcam(0, 6.2, 11.5, 0, .9, 0, 5.6); const st = MG.st = { r: 0, ph: 'show', t: 0, sw: 0 }; snowy(mput([[G.box(80, 6, 60), C.th.bank, [0, -3, -10]]], 0, 0, 0, false)); mput([[G.box(11.5, .7, 4.4), 0xa8602f, [0, .1, 0]], [G.box(11.5, .12, 4.4), 0xc98a4b, [0, .5, 0]]], 0, 0, 0, false); const cols = [0x5b4aa8, 0x18a08a, 0xe2402b];
-    st.h = [0, 1, 2].map(i => { const o = mput([[G.cyl(.95, 1.05, 1.7, 20), 0x22323d, [0, .95, 0]], [G.cyl(1.55, 1.55, .14, 22), 0x22323d, [0, .1, 0]], [G.cyl(1.07, 1.09, .36, 20), cols[i], [0, .42, 0]]], (i - 1) * 3.6, .56, 0); return { o, x: (i - 1) * 3.6, p: i }; }); st.gem = mput([[G.cone(.62, .8, 6), 0x18b7a0, [0, .45, 0], [M.PI, 0, 0], [1, 1, 1], true], [G.cyl(.4, .62, .3, 6), 0x7ff0dc, [0, 1, 0], [0, 0, 0], [1, 1, 1], true]], 0, .56, 0); st.crowd = others().slice(0, 3).map((id, i) => { const g = madd(buildRider(id)); g.position.set((i - 1) * 3.8, 0, -4.4); g.rotation.y = M.PI; return g; }); st.who = M.random() * 3 | 0; },
+    mcam(0, 6.2, 11.5, 0, .9, 0, 5.6); const st = MG.st = { r: 0, ph: 'show', t: 0, sw: 0 }; snowy(mput([[G.box(80, 6, 60), C.th.bank, [0, -3, -10]]], 0, 0, 0, false)); mput([[G.box(11.5, .7, 4.4), 0xa8602f, [0, .1, 0]], [G.box(11.5, .12, 4.4), 0xc98a4b, [0, .5, 0]]], 0, 0, 0, false); // all three look the same, so only your eyes can follow the gem
+    st.h = [0, 1, 2].map(i => { const o = mput([[G.cyl(.95, 1.05, 1.7, 20), 0x22323d, [0, .95, 0]], [G.cyl(1.55, 1.55, .14, 22), 0x22323d, [0, .1, 0]], [G.cyl(1.07, 1.09, .36, 20), 0xe2402b, [0, .42, 0]]], (i - 1) * 3.6, .56, 0); return { o, x: (i - 1) * 3.6, p: i }; }); st.gem = mput([[G.cone(.62, .8, 6), 0x18b7a0, [0, .45, 0], [M.PI, 0, 0], [1, 1, 1], true], [G.cyl(.4, .62, .3, 6), 0x7ff0dc, [0, 1, 0], [0, 0, 0], [1, 1, 1], true]], 0, .56, 0); st.crowd = others().slice(0, 3).map((id, i) => { const g = madd(buildRider(id)); g.position.set((i - 1) * 3.8, 0, -4.4); g.rotation.y = M.PI; return g; }); st.who = M.random() * 3 | 0; },
     step(dt) { const st = MG.st, H = st.h; st.t += dt; MG.left = 1 - st.r / 3; st.crowd.forEach((g, i) => { g.rotation.z = M.sin(time * 5 + i * 2) * .06; pose(g, st.ph === 'end' && st.ok); }); const lift = (h, k) => { h.o.position.y = .56 + smooth(k) * 2.3; };
-      if (st.ph === 'show') { lift(H[st.who], st.t < 1.1 ? st.t * 3 : 1 - (st.t - 1.1) * 3); if (st.t > 1.5) { lift(H[st.who], 0); st.ph = 'mix'; st.left = 4 + st.r * 3; st.sw = 1; } }
+      if (st.ph === 'show') { lift(H[st.who], st.t < 1.1 ? st.t * 3 : 1 - (st.t - 1.1) * 3); if (st.t > 1.5) { lift(H[st.who], 0); st.ph = 'mix'; st.left = 5 + st.r * 3; st.sw = 1; } }
       else if (st.ph === 'mix') { st.sw += dt / (.44 - st.r * .1); if (st.sw >= 1) { if (st.a) { const x = st.ax; st.a.x = st.bx; st.b.x = x; H.forEach(h => { h.o.position.x = h.x; h.o.position.z = 0; }); st.a = null; } if (st.left-- <= 0) { st.ph = 'pick'; st.t = 0; $('mhow').textContent = 'Which hat is it?'; $('mhow').classList.remove('hide'); } else { const i = M.random() * 3 | 0; st.a = H[i]; st.b = H[(i + 1 + (M.random() * 2 | 0)) % 3]; st.ax = st.a.x; st.bx = st.b.x; st.sw = 0; tone(260, 340, .08, .06); } }
         if (st.a) { const k = smooth(st.sw), arc = M.sin(k * M.PI) * 1.7; st.a.o.position.set(lerp(st.ax, st.bx, k), .56, arc); st.b.o.position.set(lerp(st.bx, st.ax, k), .56, -arc); } }
       else if (st.ph === 'end') { lift(st.pick, st.t * 4); if (!st.ok && st.t > .45) lift(H[st.who], (st.t - .45) * 4); if (st.t > 1.7) { H.forEach(h => lift(h, 0)); st.r++; if (st.r >= 3) { MG.perfect = MG.good === 3; MG.done = 1; st.ph = 'over'; } else { st.ph = 'show'; st.t = 0; $('mhow').classList.add('hide'); } } }
@@ -849,8 +850,8 @@ function view(dt) {
   else if (mode === 'shop') {
     const a = -.75 + M.sin(time * .5) * .9, tl = rider.tall + .6; camD = 3.6 + tl * 1.55; camP.set(player.position.x + M.sin(a) * camD, y + tl * .5 + camD * .26, player.position.z - M.cos(a) * camD); look.set(player.position.x, y + tl * .5, player.position.z); cam.fov = 44 / M.min(1, cam.aspect * 1.25); cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * .28, innerWidth, innerHeight); snapCam = true; cam.position.copy(camP); cam.lookAt(look);
   } else {
-    if (cam.view && cam.view.enabled) cam.clearViewOffset(); camD = 13.5; const f = snapCam ? 1 : 1 - M.exp(-dt * 6.5); camU = lerp(camU, uu, f); const csl = C.gs(q, uu); const ty = y + 6.6 - clamp(csl, -.7, .4) * 6.5; camY = lerp(camY, ty, snapCam ? 1 : 1 - M.exp(-dt * 6));
-    const bs = P.st === 'aim' ? -.4 - P.pull * 2.4 : q; camLag = lerp(camLag, aiming ? q - bs : M.min(P.v, 80) * .04, snapCam ? 1 : 1 - M.exp(-dt * 5)); camS = q - camLag; camA = lerp(camA, aiming ? 0 : P.ph * .32, 1 - M.exp(-dt * 4.5)); if (snapCam) camA = 0; const cd = 13.2 + boostF * .8, cq = camS - cd * M.cos(camA), cu = camU - cd * M.sin(camA); camP.set(C.cx(cq) + cu, M.max(camY, C.terr(cq, cu) + 2.8), -cq); const lq = camS + 12 * M.cos(camA), lu = camU + 12 * M.sin(camA); look.set(C.cx(lq) + lu, lerp(y, C.terr(lq, lu), .4) + 1.1, -lq); snapCam = false;
+    if (cam.view && cam.view.enabled) cam.clearViewOffset(); camD = 13.5; const f = snapCam ? 1 : 1 - M.exp(-dt * 6.5); camU = lerp(camU, uu, snapCam ? 1 : 1 - M.exp(-dt * 9)); const csl = C.gs(q, uu); const ty = y + 6.6 - clamp(csl, -.7, .4) * 6.5; camY = lerp(camY, ty, snapCam ? 1 : 1 - M.exp(-dt * 6));
+    const bs = P.st === 'aim' ? -.4 - P.pull * 2.4 : q; camLag = lerp(camLag, aiming ? q - bs : M.min(P.v, 80) * .04, snapCam ? 1 : 1 - M.exp(-dt * 5)); camS = q - camLag; camA = lerp(camA, aiming ? 0 : P.ph * .24, 1 - M.exp(-dt * 4.5)); if (snapCam) camA = 0; const cd = 13.2 + boostF * .8, cq = camS - cd * M.cos(camA), cu = camU - cd * M.sin(camA); camP.set(C.cx(cq) + cu, M.max(camY, C.terr(cq, cu) + 2.8), -cq); const lq = camS + 12 * M.cos(camA), lu = camU + 12 * M.sin(camA); look.set(C.cx(lq) + lu, lerp(y, C.terr(lq, lu), .4) + 1.1, -lq); snapCam = false;
     if (shake > 0) { shake = M.max(0, shake - dt * 2.6); const k = shake * shake * .5; camP.x += (M.random() - .5) * k; camP.y += (M.random() - .5) * k; }
     cam.position.copy(camP); cam.lookAt(look); cam.fov = cam.baseFov + boostF * 7 + clamp((P.v - 32) * .2, 0, 10);
   }
