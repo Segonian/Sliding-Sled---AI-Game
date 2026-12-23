@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '2.0.1'; // release.py and build.sh read this
+const VERSION = '2.2.0'; // release.py and build.sh read this
 /* Sling Sled. Sections: save, catalogue, models, course generator, physics, view, input, sound, interface, loop */
 {
 const $ = id => document.getElementById(id), T = THREE, M = Math;
@@ -19,13 +19,13 @@ function clean(r, d) {
   const ids = (v, first) => [...new Set([...first, ...(Array.isArray(v) ? v.slice(0, 200).filter(isId) : [])])], map = (v, b) => { const o = {}; for (const k of Object.keys(obj(v)).slice(0, 200)) if (isId(k)) o[k] = num(v[k], 0, b, 0); return o; };
   const BIG = 1e9, f = obj(r.fest), g = obj(r.gd), o = {
     coins: int(r.coins, 0, BIG, d.coins), gems: int(r.gems, 0, BIG, d.gems), best: int(r.best, 0, BIG, d.best), lvl: int(r.lvl, 1, 99, d.lvl), seed: int(r.seed, 0, 4294967295, d.seed), eco: int(r.eco, 0, 99, 0), mount: int(r.mount, 0, 999, 0),
-    riders: ids(r.riders, d.riders), sleds: ids(r.sleds, d.sleds), rider: id(r.rider, d.rider), sled: id(r.sled, d.sled), up: map(r.up, 99), rk: map(r.rk, 999), col: map(r.col, 99), trs: ids(r.trs, []), trail: r.trail === 1 || r.trail === 2 ? r.trail : id(r.trail, 0),
+    riders: ids(r.riders, d.riders), sleds: ids(r.sleds, d.sleds), rider: id(r.rider, d.rider), sled: id(r.sled, d.sled), up: map(r.up, 99), sup: r.sup && typeof r.sup === 'object' ? Object.fromEntries(Object.keys(obj(r.sup)).filter(isId).slice(0, 200).map(k => [k, map(r.sup[k], 99)])) : null, rk: map(r.rk, 999), col: map(r.col, 99), trs: ids(r.trs, []), trail: r.trail === 1 || r.trail === 2 ? r.trail : id(r.trail, 0),
     day: day(r.day), tasks: (Array.isArray(r.tasks) ? r.tasks : []).slice(0, 12).map(obj).filter(t => isId(t.id)).map(t => ({ id: t.id, g: num(t.g, 1, BIG, 1), p: num(t.p, 0, BIG, 0), c: t.c ? 1 : 0 })),
     fest: isId(f.id) ? { id: f.id, b: int(f.b, 0, BIG, 0), p: map(f.p, BIG), c: map(f.c, 1), n: int(f.n, 0, 99, 0), seen: f.seen ? 1 : 0, dealt: f.dealt ? 1 : 0 } : null,
-    gd: day(g.d) ? { d: g.d, b: int(g.b, 0, 99, 0), m: int(g.m, 0, 99, 0) } : null, bag: ids(r.bag, []), lastGame: id(r.lastGame, ''), snd: int(r.snd, 0, 1, 1), vib: int(r.vib, 0, 1, 1), shk: int(r.shk, 0, 1, 1), sens: int(r.sens, 0, 2, d.sens), seen: int(r.seen, 0, 99, 0) };
+    gd: day(g.d) ? { d: g.d, b: int(g.b, 0, 99, 0), m: int(g.m, 0, 99, 0) } : null, bag: ids(r.bag, []), lastGame: id(r.lastGame, ''), snd: int(r.snd, 0, 1, 1), vib: int(r.vib, 0, 1, 1), shk: int(r.shk, 0, 1, 1), cam: int(r.cam, 0, 1, 1), sens: int(r.sens, 0, 2, d.sens), seen: int(r.seen, 0, 99, 0) };
   if (typeof r.ver === 'string' && /^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(r.ver)) o.ver = r.ver; return o;
 }
-let S = { coins: 0, lvl: 1, seed: newSeed(), riders: ['pip'], sleds: ['wood'], rider: 'pip', sled: 'wood', up: {}, best: 0, eco: 0, gems: 0, rk: {}, mount: 0, fest: null, trail: 0, trs: [], col: {}, day: '', tasks: [], snd: 1, vib: 1, sens: 1, seen: 0 };
+let S = { coins: 0, lvl: 1, seed: newSeed(), riders: ['pip'], sleds: ['wood'], rider: 'pip', sled: 'wood', up: {}, sup: null, best: 0, eco: 0, gems: 0, rk: {}, mount: 0, fest: null, trail: 0, trs: [], col: {}, day: '', tasks: [], snd: 1, vib: 1, sens: 1, seen: 0 };
 try { const r = NAT ? NAT.load() : localStorage.getItem('slingsled'); S = clean(r ? JSON.parse(r) : {}, S); } catch (e) { S = clean({}, S); }
 if (!S.eco) { S.coins = M.round(S.coins * .3); S.best = 0; S.lvl = 1; S.eco = 2; }
 for (const [k, n] of [['spark', 2], ['blast', 4], ['comet', 7]]) S.gems += (S.rk[k] || 0) * n; S.rk = {}; // 1.4: stored rockets became side rockets, so their gems go back
@@ -108,18 +108,18 @@ const RIDERS = [
   { id: 'quill', n: 'Quill', c: 620, d: 'Hedgehog who counts every meter. Pays 10 coins for each 500 m.', k: { mile: 10 } },
   { id: 'saffron', n: 'Saffron', c: 690, d: 'Slim fox. Turns 25% quicker and draws coins from further away.', k: { steer: 1.25, mag: 1.25 } },
   { id: 'ziggy', n: 'Ziggy', c: 750, d: 'Visitor from space. Rings pay 20 coins instead of 6.', k: { rpay: 14 } },
-  { id: 'otto', n: 'Otto', c: 820, d: 'Otter in flying goggles. Picks up 10% more speed on the way down.', k: { down: 1.1 } },
-  { id: 'bash', n: 'Bash', c: 900, d: 'Bull in a hurry. Smashing things makes him faster.', k: { sboost: 1 } },
-  { id: 'lola', n: 'Lola', c: 980, d: 'Llama who loves a holiday. Every holiday collectible has a 1 in 3 chance to count twice.', k: { hol: .33 } },
-  { id: 'stretch', n: 'Stretch', c: 1080, d: 'Giraffe, mostly scarf. Hangs in the air longer and picks up coins from higher.', k: { air: .82, mag: 1.4 } },
-  { id: 'hoot', n: 'Hoot', c: 1220, d: 'Daring owl. Gains speed from every near miss with something solid.', k: { near: 1 } },
-  { id: 'ace', n: 'Ace', c: 1350, d: 'Stunt frog. Ramps throw him 25% higher.', k: { rampv: 1.25 } },
-  { id: 'moss', n: 'Moss', c: 1500, d: 'Pear-shaped yeti. Powder and mud slow him half as much.', k: { terr: .5, hit: .85 } },
-  { id: 'inky', n: 'Inky', c: 1650, d: 'Eight arms, all grabbing. Switches on a short coin magnet every 12 seconds.', k: { automag: 1 } },
-  { id: 'bandit', n: 'Bandit', c: 1800, d: 'Raccoon with a day job. Earns 50% more coins for distance.', k: { dist: 1.5 } },
-  { id: 'rex', n: 'Rex', c: 2000, d: 'Dinosaur. Bumping into buildings slows him 60% less.', k: { wall: .4 } },
-  { id: 'bolt', n: 'Bolt', c: 2500, d: 'Square robot. Boosts are 30% stronger and rockets last longer.', k: { boost: 1.3, rocket: 1.4 } },
-  { id: 'flurry', n: 'Flurry', c: 3000, d: 'Snowman who never tires. Snow gets slower further down the mountain, but half as much for him.', k: { stam: .5 } },
+  { id: 'otto', n: 'Otto', c: 810, d: 'Otter in flying goggles. Picks up 10% more speed on the way down.', k: { down: 1.1 } },
+  { id: 'bash', n: 'Bash', c: 870, d: 'Bull in a hurry. Smashing things makes him faster.', k: { sboost: 1 } },
+  { id: 'lola', n: 'Lola', c: 930, d: 'Llama who loves a holiday. Every holiday collectible has a 1 in 3 chance to count twice.', k: { hol: .33 } },
+  { id: 'stretch', n: 'Stretch', c: 1000, d: 'Giraffe, mostly scarf. Hangs in the air longer and picks up coins from higher.', k: { air: .82, mag: 1.4 } },
+  { id: 'hoot', n: 'Hoot', c: 1100, d: 'Daring owl. Gains speed from every near miss with something solid.', k: { near: 1 } },
+  { id: 'ace', n: 'Ace', c: 1200, d: 'Stunt frog. Ramps throw him 25% higher.', k: { rampv: 1.25 } },
+  { id: 'moss', n: 'Moss', c: 1300, d: 'Pear-shaped yeti. Powder and mud slow him half as much.', k: { terr: .5, hit: .85 } },
+  { id: 'inky', n: 'Inky', c: 1410, d: 'Eight arms, all grabbing. Switches on a short coin magnet every 12 seconds.', k: { automag: 1 } },
+  { id: 'bandit', n: 'Bandit', c: 1500, d: 'Raccoon with a day job. Earns 50% more coins for distance.', k: { dist: 1.5 } },
+  { id: 'rex', n: 'Rex', c: 1650, d: 'Dinosaur. Bumping into buildings slows him 60% less.', k: { wall: .4 } },
+  { id: 'bolt', n: 'Bolt', c: 2000, d: 'Square robot. Boosts are 30% stronger and rockets last longer.', k: { boost: 1.3, rocket: 1.4 } },
+  { id: 'flurry', n: 'Flurry', c: 2400, d: 'Snowman who never tires. Snow gets slower further down the mountain, but half as much for him.', k: { stam: .5 } },
   { id: 'ginger', n: 'Ginger', ev: 35, d: 'Fresh-baked cookie. Bends instead of breaking: loses 40% less speed in a crash.', k: { hit: .6 } },
   { id: 'juniper', n: 'Juniper', ev: 95, d: 'Festival reindeer. Glides further off jumps and turns 15% quicker.', k: { air: .72, steer: 1.15 } },
   { id: 'crackle', n: 'Captain Crackle', ev: 140, d: 'Nutcracker on duty. Smashes through breakable things without slowing, and boosts are 15% stronger.', k: { soft: 0, boost: 1.15 } },
@@ -141,15 +141,15 @@ const SLEDS = [
   { id: 'board', n: 'Snowboard', c: 540, d: 'Made for going straight. Gathers extra speed while you are not turning.', k: { tuck: 1 } },
   { id: 'piano', n: 'Grand Piano', c: 620, d: 'Every trail pole you clip plays a note and pays a coin.', k: { pole: 1 } },
   { id: 'banana', n: 'Banana Slider', c: 700, d: 'Slippery side down. Landing a jump gives a short boost.', k: { land: 1 } },
-  { id: 'tub', n: 'Bathtub', c: 880, d: 'Somehow lucky. Every coin has a 1 in 3 chance to count twice.', k: { luck: .33 } },
-  { id: 'carpet', n: 'Flying Carpet', c: 1060, d: 'Glides right over logs, stumps and cones.', k: { low: 1 } },
-  { id: 'cart', n: 'Shopping Cart', c: 1280, d: 'Room for everything. Rocket, magnet and shield pickups last twice as long.', k: { pick: 2 } },
-  { id: 'pirate', n: 'Pirate Ship', c: 1500, d: 'Comes with a treasure map. Daily tasks pay 1 extra gem if you claim them aboard.', k: { tgem: 1 } },
-  { id: 'rocket', n: 'Rocket Sled', c: 1750, d: 'Fires its rocket for 2 seconds after every launch.', k: { start: 2, drag: .92 } },
-  { id: 'saucer', n: 'Flying Saucer', c: 2000, d: 'Has its own engine. Three free seconds of rocket on every run without side rockets.', k: { spark: 1 } },
-  { id: 'cloud', n: 'Cloud Nine', c: 2300, d: 'Gives a second wind. Once a run, it pushes you off again just before you stop.', k: { wind: 1 } },
-  { id: 'bobsled', n: 'Armored Bobsled', c: 2900, d: 'Built like a tank. Raises a shield at every 1,000 m.', k: { shk: 1 } },
-  { id: 'glider', n: 'Snow Glider', c: 3600, d: 'Winged. Hangs in the air longer and has 15% less drag.', k: { air: .62, drag: .85 } },
+  { id: 'tub', n: 'Bathtub', c: 860, d: 'Somehow lucky. Every coin has a 1 in 3 chance to count twice.', k: { luck: .33 } },
+  { id: 'carpet', n: 'Flying Carpet', c: 990, d: 'Glides right over logs, stumps and cones.', k: { low: 1 } },
+  { id: 'cart', n: 'Shopping Cart', c: 1150, d: 'Room for everything. Rocket, magnet and shield pickups last twice as long.', k: { pick: 2 } },
+  { id: 'pirate', n: 'Pirate Ship', c: 1300, d: 'Comes with a treasure map. Daily tasks pay 1 extra gem if you claim them aboard.', k: { tgem: 1 } },
+  { id: 'rocket', n: 'Rocket Sled', c: 1480, d: 'Fires its rocket for 2 seconds after every launch.', k: { start: 2, drag: .92 } },
+  { id: 'saucer', n: 'Flying Saucer', c: 1650, d: 'Has its own engine. Three free seconds of rocket on every run without side rockets.', k: { spark: 1 } },
+  { id: 'cloud', n: 'Cloud Nine', c: 1900, d: 'Gives a second wind. Once a run, it pushes you off again just before you stop.', k: { wind: 1 } },
+  { id: 'bobsled', n: 'Armored Bobsled', c: 2300, d: 'Built like a tank. Raises a shield at every 1,000 m.', k: { shk: 1 } },
+  { id: 'glider', n: 'Snow Glider', c: 2800, d: 'Winged. Hangs in the air longer and has 15% less drag.', k: { air: .62, drag: .85 } },
   { id: 'sleigh', n: 'Festival Sleigh', ev: 75, d: 'Packed with presents. Every coin has a 1 in 2 chance to count twice, and deliveries pay an extra present.', k: { luck: .5, deliver: 1, drag: .92 } },
   { id: 'boomer', n: 'Big Boomer', ev: 140, d: 'More firework than sled. Goes off for a boost every 600 m.', k: { burst: 1 } },
   { id: 'dragon', n: 'Dragon Boat', ev: 140, d: 'Starts with a roar. Every launch is 10% faster.', k: { vl: 1.1 } },
@@ -162,14 +162,16 @@ const SLEDS = [
 // side rockets: bought with gems before a run, each step adds to the last. t = seconds of fuel, k = thrust
 const RNAME = ['Spark', 'Blast', 'Comet', 'Nova', 'Pulsar', 'Quasar', 'Supernova'], RK = n => ({ n: n <= 7 ? RNAME[n - 1] : `Supernova +${n - 7}`, t: M.round(30 * M.pow(n, .72)) / 10, k: 1 + .5 * (1 - M.exp(-(n - 1) / 6)), g: 2 + 2 * n }); // level n: seconds of fuel per run, thrust, and what that step costs in gems
 const UPS = [
-  { id: 'bands', g: 'Sled', n: 'Slingshot bands', d: 'Faster launch', c: 30 }, { id: 'wax', g: 'Sled', n: 'Runner wax', d: 'Less snow friction', c: 35 },
-  { id: 'runners', g: 'Sled', n: 'Wide runners', d: 'Slows less in powder and mud', c: 30 }, { id: 'frame', g: 'Sled', n: 'Strong frame', d: 'Loses less speed in crashes', c: 30 },
+  { id: 'bands', g: 'Sled', n: 'Slingshot bands', d: 'Faster launch', c: 20 }, { id: 'wax', g: 'Sled', n: 'Runner wax', d: 'Less snow friction', c: 25 },
+  { id: 'runners', g: 'Sled', n: 'Wide runners', d: 'Slows less in powder and mud', c: 20 }, { id: 'frame', g: 'Sled', n: 'Strong frame', d: 'Loses less speed in crashes', c: 20 },
   { id: 'agility', g: 'Rider', n: 'Sharp turning', d: 'Turns faster', c: 30 }, { id: 'tuck', g: 'Rider', n: 'Racing tuck', d: 'Less air drag', c: 40 },
   { id: 'magnet', g: 'Rider', n: 'Coin mittens', d: 'Collects coins from further away', c: 30 }, { id: 'boost', g: 'Rider', n: 'Boost mastery', d: 'Stronger booster panels', c: 40 }];
-const UMAX = 8, ucost = (u, l) => M.round(u.c * M.pow(1.33, l) / 5) * 5;
+const UMAX = 8, ucost = (u, l) => M.round(u.c * M.pow(u.g === 'Sled' ? 1.27 : 1.33, l) / 5) * 5;
 let K; // current stats
+/* S.up holds the rider skills, which go with the player. S.sup holds each sled's own upgrades: { wood: { wax: 3 } } */
+const SLUP = UPS.filter(u => u.g === 'Sled').map(u => u.id), upOf = (i, sled = S.sled) => (SLUP.includes(i) ? (S.sup[sled] || {})[i] : S.up[i]) || 0, upSum = sled => SLUP.reduce((n, i) => n + upOf(i, sled), 0);
 function stats() {
-  const u = i => S.up[i] || 0, a = RIDERS.find(r => r.id === S.rider).k, b = SLEDS.find(r => r.id === S.sled).k, m = k => (a[k] || 1) * (b[k] || 1);
+  const u = upOf, a = RIDERS.find(r => r.id === S.rider).k, b = SLEDS.find(r => r.id === S.sled).k, m = k => (a[k] || 1) * (b[k] || 1);
   K = { v0: 39 + u('bands') * 2.6, fr: (1 - .055 * u('wax')) * m('fr'), terr: (1 - .075 * u('runners')) * m('terr'), hit: (1 - .07 * u('frame')) * m('hit'), steer: (1.3 + u('agility') * .08) * m('steer'), drag: (1 - .04 * u('tuck')) * m('drag'), mag: (2.4 + u('magnet') * .35) * m('mag'), boost: (1 + .07 * u('boost')) * m('boost'), ice: a.ice || 0, rocket: a.rocket || 1, luck: b.luck || 0, start: b.start || 0, air: m('air'), soft: a.soft === undefined ? 1 : a.soft, deliver: b.deliver || 0 };
   for (const k of ['up', 'down', 'dist', 'ring', 'pick', 'vl', 'airp', 'mini', 'trail', 'coast', 'rampv', 'wall', 'stam']) K[k] = a[k] || b[k] || 1; for (const k of ['reb', 'near', 'perf', 'gem', 'combo', 'bpay', 'hop', 'flow', 'ghost', 'reach', 'spay', 'land', 'wind', 'burst', 'pull', 'sh0', 'refuel', 'dig', 'grip', 'ppay', 'airst', 'mile', 'rpay', 'sboost', 'hol', 'automag', 'hpay', 'tuck', 'pole', 'low', 'tgem', 'spark', 'shk']) K[k] = a[k] || b[k] || 0;
 }
@@ -1321,7 +1323,7 @@ cv.addEventListener('pointermove', e => {
 });
 function up(e) { if (mode === 'mini') { const q = GAMES[MG.id]; q.up && q.up(e); } if (!ptr || (e && e.pointerId !== ptr.id)) return; ptr = null; stick(); if (mode === 'aim') { if (P.pull > .15 && !(e && e.type === 'pointercancel')) fire(); else { P.pull = 0; P.aim = 0; setMode('home'); } } }
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-addEventListener('keydown', e => { if (e.key === 'ArrowLeft') kb = -1; if (e.key === 'ArrowRight') kb = 1; if (e.key === ' ' && mode === 'home') { P.pull = .9; fire(); } if (e.key === 'Escape') onBack(); if (e.key === 'ArrowUp' && !e.repeat) burn(); });
+addEventListener('keydown', e => { if (!$('idea').classList.contains('hide')) { if (e.key === 'Escape') onBack(); return; } if (e.key === 'ArrowLeft') kb = -1; if (e.key === 'ArrowRight') kb = 1; if (e.key === ' ' && mode === 'home') { P.pull = .9; fire(); } if (e.key === 'Escape') onBack(); if (e.key === 'ArrowUp' && !e.repeat) burn(); });
 addEventListener('keyup', e => { if (/^Arrow(Left|Right)/.test(e.key)) kb = 0; });
 function fire() { stats(); $('news').classList.add('hide'); P.s = -.4 - P.pull * 6.5; launch(); setMode('run'); task('run'); if (P.perfect) task('perfect'); tone(140, 520, .22, .3, 'sawtooth'); noise(2400, .5, .35); buzz(45); if (P.perfect) toast(K.ppay ? `Perfect launch! +${K.ppay}` : 'Perfect launch!'); if (S.seen < 2) { $('steer').classList.remove('hide'); S.seen++; } }
 
@@ -1357,12 +1359,14 @@ function openShop(t) { tab = t; daily(); setMode('shop'); drawShop(); $('list').
 const priced = (c, a) => S.coins >= c ? `<button ${a}>${DISC}${c.toLocaleString('en')}</button>` : `<button disabled>${DISC}${c.toLocaleString('en')}</button>`;
 const hex = c => '#' + c.toString(16).padStart(6, '0');
 function colorRow() { const n = S.col[S.sled] || 0, [A, B] = twoTones(S.sled), at0 = q => q ? hex([...q.m][0]) : '#ffffff'; return `<div class="cols"><h2 class="s">${SLEDS.find(q => q.id === S.sled).n} color: <span>${PALS[n][0]}</span></h2><div class="sw">` + PALS.map((p, i) => `<button data-col="${i}" class="${i === n ? 'on' : ''}" aria-label="${p[0]}" style="--a:${i ? hex(p[1]) : at0(A)};--b:${i ? hex(p[2]) : at0(B)}"></button>`).join('') + '</div></div>'; }
+function upHead() { // each sled is upgraded on its own: pick which one here
+  const q = SLEDS.find(x => x.id === S.sled), A = SLEDS.filter(x => S.sleds.includes(x.id)); return `<div class="uh"><h2 class="s">${q.n} upgrades</h2><p>Only for this sled.${A.length > 1 ? ' Tap another sled to upgrade that one.' : ' Every sled has its own.'}</p></div>` + (A.length > 1 ? '<div class="own">' + A.map(x => `<button class="${x.id === S.sled ? 'on' : ''}" ${x.id === S.sled ? 'aria-current="true"' : `data-e="${x.id}"`}><img alt="" ${face(x.id)}><span>${x.n}</span><small>${upSum(x.id)} of ${SLUP.length * UMAX}</small></button>`).join('') + '</div>' : ''); }
 function drawShop() {
   refresh(); document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === tab)); let h = '';
   if (tab === 'event') h = drawFest(); else if (tab === 'tasks') h = drawTasks();
-  else if (tab === 'up') for (const g of ['Sled', 'Rider']) h += `<h2 class="s">${g === 'Sled' ? 'Sled and slingshot' : 'Rider skills'}</h2><div class="grid">` + UPS.filter(u => u.g === g).map(u => { const l = S.up[u.id] || 0; return `<div class="card"><h3>${u.n}</h3><p>${u.d}</p><div class="pips">${Array.from({ length: UMAX }, (_, i) => `<i class="${i < l ? 'f' : ''}"></i>`).join('')}</div>${l >= UMAX ? '<button disabled>Maxed out</button>' : priced(ucost(u, l), `data-u="${u.id}"`)}</div>`; }).join('') + '</div>';
-  else { const A = tab === 'riders' ? RIDERS : SLEDS, own = S[tab], sel = S[tab === 'riders' ? 'rider' : 'sled']; h = (tab === 'sleds' ? colorRow() : '') + '<div class="grid i">' + A.filter(q => !q.ev || own.includes(q.id) || S.fest && EVX.pay[q.id]).map(q => `<div class="card ${q.id === sel ? 'on' : ''}"><img alt="${q.n}" ${face(q.id)}><h3>${q.n}</h3><p>${q.d}</p>${q.id === sel ? '<button disabled>In use</button>' : own.includes(q.id) ? `<button class="w" data-e="${q.id}">Use</button>` : q.ev ? fprice(FSHOP.find(x => x.id === q.id)) : priced(q.c, `data-b="${q.id}"`)}</div>`).join('') + '</div>'; if (tab === 'sleds' && S.trs.length) h += `<h2 class="s" style="margin-top:1.3rem">Trails</h2><div class="grid">` + S.trs.map(id => { const e = EVENTS.find(x => x.id === id), on = S.trail === id; return `<div class="card ${on ? 'on' : ''}"><h3>${e.trail[0]}</h3><p>Leaves a glittering trail behind any sled.</p><button class="w" data-tr="${on ? '' : id}">${on ? 'Turn off' : 'Use'}</button></div>`; }).join('') + '</div>'; }
-  const sx = document.querySelector('#list .sw'), keep = sx ? sx.scrollLeft : 0; $('list').innerHTML = h; { const e = document.querySelector('#list .sw'); if (e) e.scrollLeft = keep; } portraits();
+  else if (tab === 'up') for (const g of ['Sled', 'Rider']) h += (g === 'Sled' ? upHead() : '<div class="uh"><h2 class="s">Rider skills</h2><p>These work with every rider and sled.</p></div>') + '<div class="grid">' + UPS.filter(u => u.g === g).map(u => { const l = upOf(u.id); return `<div class="card"><h3>${u.n}</h3><p>${u.d}</p><div class="pips">${Array.from({ length: UMAX }, (_, i) => `<i class="${i < l ? 'f' : ''}"></i>`).join('')}</div>${l >= UMAX ? '<button disabled>Maxed out</button>' : priced(ucost(u, l), `data-u="${u.id}"`)}</div>`; }).join('') + '</div>';
+  else { const A = tab === 'riders' ? RIDERS : SLEDS, own = S[tab], sel = S[tab === 'riders' ? 'rider' : 'sled']; h = (tab === 'sleds' ? colorRow() : '') + '<div class="grid i">' + A.filter(q => !q.ev || own.includes(q.id) || S.fest && EVX.pay[q.id]).map(q => `<div class="card ${q.id === sel ? 'on' : ''}"><img alt="${q.n}" ${face(q.id)}><h3>${q.n}</h3><p>${q.d}</p>${tab === 'sleds' && own.includes(q.id) ? `<p class="ul">Upgrades: <b>${upSum(q.id)}</b> of ${SLUP.length * UMAX}</p>` : ''}${q.id === sel ? '<button disabled>In use</button>' : own.includes(q.id) ? `<button class="w" data-e="${q.id}">Use</button>` : q.ev ? fprice(FSHOP.find(x => x.id === q.id)) : priced(q.c, `data-b="${q.id}"`)}</div>`).join('') + '</div>'; if (tab === 'sleds' && S.trs.length) h += `<h2 class="s" style="margin-top:1.3rem">Trails</h2><div class="grid">` + S.trs.map(id => { const e = EVENTS.find(x => x.id === id), on = S.trail === id; return `<div class="card ${on ? 'on' : ''}"><h3>${e.trail[0]}</h3><p>Leaves a glittering trail behind any sled.</p><button class="w" data-tr="${on ? '' : id}">${on ? 'Turn off' : 'Use'}</button></div>`; }).join('') + '</div>'; }
+  const ox = document.querySelector('#list .own'), oy = ox ? ox.scrollLeft : null; const sx = document.querySelector('#list .sw'), keep = sx ? sx.scrollLeft : 0; $('list').innerHTML = h; { const e = document.querySelector('#list .sw'); if (e) e.scrollLeft = keep; } { const e = document.querySelector('#list .own'); if (e) { const o = e.querySelector('.on'); e.scrollLeft = oy !== null ? oy : o.offsetLeft - (e.clientWidth - o.offsetWidth) / 2; } } portraits();
 }
 $('list').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset, key = tab === 'riders' ? 'rider' : 'sled'; audio();
@@ -1372,7 +1376,7 @@ $('list').addEventListener('click', e => {
   else if (d.fe) { const q = FSHOP.find(x => x.id === d.fe); if (!q || !fowned(q)) return; S[q.t] = q.id; if (q.t !== 'trail') dress(); }
   else if (d.fc) { const f = S.fest, k = d.fc; if (!f || f.c[k] || (f.p[k] || 0) < CHAL[k][1]) return; f.c[k] = 1; addBells(CHAL[k][2]); chime(); }
   else if (d.c) { const t = S.tasks[d.c]; if (!t || t.c || t.p < t.g) return; t.c = 1; S.gems += TASKS[t.id][2] + K.tgem; }
-  else if (d.u) { const u = UPS.find(x => x.id === d.u), l = S.up[u.id] || 0, c = ucost(u, l); if (S.coins < c || l >= UMAX) return; S.coins -= c; S.up[u.id] = l + 1; }
+  else if (d.u) { const u = UPS.find(x => x.id === d.u), l = upOf(u.id), c = ucost(u, l); if (S.coins < c || l >= UMAX) return; S.coins -= c; (u.g === 'Sled' ? S.sup[S.sled] = S.sup[S.sled] || {} : S.up)[u.id] = l + 1; }
   else if (d.b) { const q = (tab === 'riders' ? RIDERS : SLEDS).find(x => x.id === d.b); if (S.coins < q.c) return; S.coins -= q.c; S[tab].push(q.id); S[key] = q.id; dress(); }
   else if (d.e) { S[key] = d.e; dress(); }
   tone(d.e ? 420 : 660, d.e ? 640 : 1320, .2, .14, 'triangle'); buzz(20); stats(); save(); drawShop();
@@ -1383,13 +1387,24 @@ $('fgo').onclick = () => { audio(); $('fintro').classList.add('hide'); }; $('fse
 $('evb').onclick = () => { audio(); openShop('event'); };
 $('bclose').onclick = () => { snapCam = true; setMode('home'); };
 $('bnew').onclick = () => { const was = bioOf(S.seed); for (let i = 0; i < 12; i++) { S.seed = newSeed(); if (bioOf(S.seed) !== was) break; } save(); newCourse(); refresh(); };
-let backTo = 'run'; const opts = () => { $('bshk').textContent = 'Speed shake: ' + (S.shk === 0 ? 'off' : 'on'); $('bsnd').textContent = 'Sound: ' + (S.snd ? 'on' : 'off'); $('bsen').textContent = 'Steering: ' + SENS[S.sens][0]; $('btrl').classList.toggle('hide', !S.trs.length); $('btrl').textContent = 'Trail: ' + (S.trail ? 'on' : 'off'); $('ver').textContent = 'Version ' + VERSION; $('bvib').textContent = 'Vibration: ' + (S.vib ? 'on' : 'off'); };
+let backTo = 'run'; const camBtn = () => { const n = S.cam ? 'Close' : 'Classic'; $('camn').textContent = n; $('bcam').setAttribute('aria-label', 'Camera: ' + n + '. Tap to change'); $('bcm').textContent = 'Camera: ' + n.toLowerCase(); }, camFlip = () => { S.cam = S.cam ? 0 : 1; save(); camBtn(); tone(460, S.cam ? 690 : 345, .08, .1); }; $('bcam').onclick = $('bcm').onclick = camFlip; camBtn();
+const opts = () => { $('bshk').textContent = 'Speed shake: ' + (S.shk === 0 ? 'off' : 'on'); $('bsnd').textContent = 'Sound: ' + (S.snd ? 'on' : 'off'); $('bsen').textContent = 'Steering: ' + SENS[S.sens][0]; $('btrl').classList.toggle('hide', !S.trs.length); $('btrl').textContent = 'Trail: ' + (S.trail ? 'on' : 'off'); $('ver').textContent = 'Version ' + VERSION; $('bvib').textContent = 'Vibration: ' + (S.vib ? 'on' : 'off'); };
 const pause = () => { if (mode !== 'run') return; backTo = 'run'; opts(); $('ptitle').textContent = 'Paused'; $('bres').textContent = 'Keep sledding'; $('bre').classList.remove('hide'); setMode('pause'); ptr = null; stick(); };
 $('bpause').onclick = pause; $('bset').onclick = () => { backTo = 'home'; opts(); $('ptitle').textContent = 'Settings'; $('bres').textContent = 'Done'; $('bre').classList.add('hide'); setMode('settings'); };
 $('bres').onclick = () => setMode(backTo); $('bre').onclick = () => { resetRun(); snapCam = true; setMode('home'); };
 $('bsnd').onclick = () => { S.snd = S.snd ? 0 : 1; if (AC) S.snd ? AC.resume() : AC.suspend(); audio(); save(); opts(); }; $('bsen').onclick = () => { S.sens = (S.sens + 1) % 3; save(); opts(); }; $('btrl').onclick = () => { S.trail = S.trail ? 0 : S.trs[S.trs.length - 1]; save(); opts(); }; $('bshk').onclick = () => { S.shk = S.shk === 0 ? 1 : 0; save(); opts(); };
 $('bvib').onclick = () => { S.vib = S.vib ? 0 : 1; buzz(30); save(); opts(); };
-function onBack() { if (!$('fintro').classList.contains('hide')) { $('fgo').onclick(); return true; } if (mode === 'run') { pause(); return true; } if (mode === 'pause' || mode === 'settings') { setMode(backTo); return true; } if (mode === 'shop') { $('bclose').onclick(); return true; } if (mode === 'pour') { pourDone(); return true; } if (mode === 'mini') { $('mquit').onclick(); return true; } if (mode === 'result') { $('rgo').onclick(); return true; } return false; }
+function onBack() { if (!$('idea').classList.contains('hide')) { ideaShow(0); return true; } if (!$('fintro').classList.contains('hide')) { $('fgo').onclick(); return true; } if (mode === 'run') { pause(); return true; } if (mode === 'pause' || mode === 'settings') { setMode(backTo); return true; } if (mode === 'shop') { $('bclose').onclick(); return true; } if (mode === 'pour') { pourDone(); return true; } if (mode === 'mini') { $('mquit').onclick(); return true; } if (mode === 'result') { $('rgo').onclick(); return true; } return false; }
+/* Player ideas open as a filled-in issue on the game's public GitHub page, which the player looks over and posts there. The game itself sends nothing, and the app will only open that one page */
+const IDEAS = 'https://github.com/Segonian/Sliding-Sled---AI-Game/issues'; let ikind = 'Something new';
+const ideaShow = on => { $('idea').classList.toggle('hide', !on); if (on) { $('imsg').textContent = ''; ideaTidy(); } else $('itext').blur(); };
+const ideaTidy = () => { const n = $('itext').value.trim().length; $('isend').disabled = n < 10; $('icount').textContent = n && n < 10 ? 'A few more words, please' : `${$('itext').value.length} of 500`; document.querySelectorAll('#ikinds button').forEach(b => { b.classList.toggle('on', b.textContent === ikind); b.setAttribute('aria-pressed', b.textContent === ikind); }); };
+$('bidea').onclick = () => { audio(); ideaShow(1); }; $('iback').onclick = () => ideaShow(0); $('itext').oninput = ideaTidy; $('ikinds').onclick = e => { if (e.target.tagName === 'BUTTON') { ikind = e.target.textContent; ideaTidy(); } };
+$('isend').onclick = () => {
+  const t = $('itext').value.trim().slice(0, 500), first = t.split(/[\n.!?]/)[0].slice(0, 60), title = `Idea: ${first || ikind}`, body = `${t}\n\nType: ${ikind}\nGame version: ${VERSION}`; let ok = false;
+  if (NAT) { try { ok = !!(NAT.suggest && NAT.suggest(title, body)); } catch (e) { } } else { const a = document.createElement('a'); a.href = `${IDEAS}/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.click(); ok = true; }
+  $('imsg').textContent = ok ? 'GitHub is opening in your browser. Press the green button there to post it.' : 'Your app needs its newest version to open GitHub. You can also post your idea at ' + IDEAS.slice(8);
+};
 window.onBack = onBack; window.onHide = () => { pause(); up({ pointerId: ptr && ptr.id, type: 'pointercancel' }); if (AC) AC.suspend(); }; window.onShow = () => { if (AC && S.snd) AC.resume(); };
 document.addEventListener('visibilitychange', () => document.hidden ? window.onHide() : window.onShow());
 document.addEventListener('contextmenu', e => e.preventDefault());
@@ -1625,6 +1640,9 @@ const EDGE = (() => { // streaks that live along the border of the screen and ru
     fragmentShader: `uniform vec3 tint; varying vec2 q; varying float f; void main() { gl_FragColor = vec4(tint, f * .95 * q.y * (1. - q.x * q.x * q.x * q.x)); }` }));
   m.frustumCulled = false; m.renderOrder = 30; m.visible = false; cam.add(m); return { m, u: m.material.uniforms, k: 0, gold: new T.Color(1, .82, .35), white: new T.Color(1, 1, 1) }; })();
 const SUNV = new T.Vector3(-32, 48, 30), LAX = (() => { const f = SUNV.clone().normalize(), a = new T.Vector3(0, 1, 0).cross(f).normalize(); return [[a, 52 / 1024], [f.clone().cross(a), 66 / 1024]]; })();
+/* Two cameras. Close sits lower, nearer and turns further with the sled, so it stays behind the rider; Classic is the higher, wider view. camK blends between them */
+const CAMS = [{ d: 13.2, h: 6.6, tilt: 6.5, clear: 2.8, turn: .24, lag: .04, aim: 1, ahead: 12, rise: 1.1 }, { d: 9.8, h: 4.7, tilt: 4.8, clear: 2.2, turn: .38, lag: .026, aim: .5, ahead: 12, rise: 1.3 }];
+let camK = S.cam, homeK = 1; const CV = {}; const camSet = () => { const A = CAMS[0], B = CAMS[1]; for (const k in A) CV[k] = lerp(A[k], B[k], camK); const t = M.max(0, rider.tall - 1.5) * camK; CV.h += t * .7; CV.d += t * .9; };
 let shk = 0, sink = 0, snapCam = true, camY = 0, camU = 0, camS = 0, camLag = 0, camA = 0, boostF = 0, camP = new T.Vector3(), look = new T.Vector3(), hudT = 0;
 function view(dt) {
   // physics ticks 120 times a second; draw the exact point between the last two ticks, whatever the screen's refresh rate
@@ -1652,8 +1670,8 @@ function view(dt) {
   else if (mode === 'shop') {
     const a = -.75 + M.sin(time * .5) * .9, tl = rider.tall + .6; camD = 3.6 + tl * 1.55; camP.set(player.position.x + M.sin(a) * camD, y + tl * .5 + camD * .26, player.position.z - M.cos(a) * camD); look.set(player.position.x, y + tl * .5, player.position.z); cam.fov = 44 / M.min(1, cam.aspect * 1.25); cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * .28, innerWidth, innerHeight); snapCam = true; cam.position.copy(camP); cam.lookAt(look);
   } else {
-    if (cam.view && cam.view.enabled) cam.clearViewOffset(); camD = 13.5; const f = snapCam ? 1 : 1 - M.exp(-dt * 6.5); camU = lerp(camU, uu, snapCam ? 1 : 1 - M.exp(-dt * 9)); const csl = C.gs(q, uu); const ty = y + 6.6 - clamp(csl, -.7, .4) * 6.5; camY = lerp(camY, ty, snapCam ? 1 : 1 - M.exp(-dt * 6));
-    const bs = P.st === 'aim' ? -.4 - P.pull * 2.4 : q; camLag = lerp(camLag, aiming ? q - bs : M.min(P.v, 80) * .04, snapCam ? 1 : 1 - M.exp(-dt * 5)); camS = q - camLag; camA = lerp(camA, aiming ? 0 : P.ph * .24, 1 - M.exp(-dt * 4.5)); if (snapCam) camA = 0; const cd = 13.2 + boostF * .8, cq = camS - cd * M.cos(camA), cu = camU - cd * M.sin(camA); camP.set(C.cx(cq) + cu, M.max(camY, C.terr(cq, cu) + 2.8), -cq); const lq = camS + 12 * M.cos(camA), lu = camU + 12 * M.sin(camA); look.set(C.cx(lq) + lu, lerp(y, C.terr(lq, lu), .4) + 1.1, -lq); snapCam = false;
+    if (cam.view && cam.view.enabled) cam.clearViewOffset(); camK = snapCam || M.abs(S.cam - camK) < .002 ? S.cam : lerp(camK, S.cam, 1 - M.exp(-dt * 7)); homeK = lerp(homeK, mode === 'home' || mode === 'settings' ? 1 : 0, snapCam ? 1 : 1 - M.exp(-dt * 5)); camSet(); camD = CV.d + .3; camU = lerp(camU, uu, snapCam ? 1 : 1 - M.exp(-dt * 9)); const csl = C.gs(q, uu); const ty = y + CV.h - clamp(csl, -.7, .4) * CV.tilt; camY = lerp(camY, ty, snapCam ? 1 : 1 - M.exp(-dt * 6));
+    const bs = P.st === 'aim' ? -.4 - P.pull * 2.4 : q; camLag = lerp(camLag, aiming ? (q - bs) * CV.aim : M.min(P.v, 80) * CV.lag, snapCam ? 1 : 1 - M.exp(-dt * 5)); camS = q - camLag; camA = lerp(camA, aiming ? 0 : P.ph * CV.turn, 1 - M.exp(-dt * 4.5)); if (snapCam) camA = 0; const cd = CV.d + boostF * .8, cq = camS - cd * M.cos(camA), cu = camU - cd * M.sin(camA); camP.set(C.cx(cq) + cu, M.max(camY, C.terr(cq, cu) + CV.clear), -cq); const lq = camS + CV.ahead * M.cos(camA), lu = camU + CV.ahead * M.sin(camA); look.set(C.cx(lq) + lu, lerp(y, C.terr(lq, lu), .4) + CV.rise - camK * homeK * (cam.aspect < .55 ? 2.4 : .6), -lq); snapCam = false;
     if (shake > 0) { shake = M.max(0, shake - dt * 2.6); const k = shake * shake * .5; camP.x += (M.random() - .5) * k; camP.y += (M.random() - .5) * k; }
     { const w = S.shk === 0 || mode !== 'run' || P.st !== 'run' ? 0 : smooth((P.v - 42) / 40) * (P.gr ? 1 : .45) + boostF * .45 * smooth((P.v - 25) / 30); shk = lerp(shk, w, 1 - M.exp(-dt * 5)); if (shk > .01) { const t = time; camP.x += (M.sin(t * 47) * .6 + M.sin(t * 71 + 1.3) * .4) * .05 * shk; camP.y += (M.sin(t * 53 + 2) * .6 + M.sin(t * 83) * .4) * .06 * shk; look.x += M.sin(t * 39 + .7) * .045 * shk; } } // a light rumble that grows with speed
     cam.position.copy(camP); cam.lookAt(look); if (shk > .01) cam.rotateZ((M.sin(time * 43) + M.sin(time * 61 + 2) * .6) * .0022 * shk); cam.fov = cam.baseFov + boostF * 7 + clamp((P.v - 32) * .2, 0, 10);
@@ -1707,7 +1725,10 @@ function frame(t) {
 function mend() { // only things that exist in the game
   const has = (A, k) => A.some(q => q.id === k), own = (o, k) => Object.prototype.hasOwnProperty.call(o, k), keep = (o, ok) => { for (const k in o) if (!ok(k)) delete o[k]; };
   S.riders = S.riders.filter(k => has(RIDERS, k)); S.sleds = S.sleds.filter(k => has(SLEDS, k)); if (!S.riders.includes(S.rider)) S.rider = S.riders[0]; if (!S.sleds.includes(S.sled)) S.sled = S.sleds[0];
-  keep(S.up, k => has(UPS, k)); for (const k in S.up) S.up[k] = clamp(M.round(S.up[k]), 0, UMAX); keep(S.col, k => has(SLEDS, k) && !!PALS[S.col[k]]);
+  const lv = (o, ok) => { keep(o, ok); for (const k in o) o[k] = clamp(M.round(o[k]), 0, UMAX); };
+  if (!S.sup) { S.sup = {}; for (const s of S.sleds) for (const k of SLUP) if (S.up[k]) (S.sup[s] = S.sup[s] || {})[k] = S.up[k]; } // before 2.2 sled upgrades were shared: every sled already owned keeps them
+  lv(S.up, k => has(UPS, k) && !SLUP.includes(k)); keep(S.sup, k => has(SLEDS, k)); for (const s in S.sup) lv(S.sup[s], k => SLUP.includes(k));
+  keep(S.col, k => has(SLEDS, k) && !!PALS[S.col[k]]);
   S.trs = S.trs.filter(k => has(EVENTS, k)); if (!S.trs.includes(S.trail)) S.trail = 0; S.tasks = S.tasks.filter(t => own(TASKS, t.id)); S.bag = S.bag.filter(k => own(GAMES, k));
   if (S.fest) { const e = /\d{4}$/.test(S.fest.id) && evOf(S.fest.id); if (!e) S.fest = null; else { keep(S.fest.p, k => own(e.ch, k)); keep(S.fest.c, k => own(e.ch, k)); } }
 }
