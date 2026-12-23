@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '2.0.0'; // release.py and build.sh read this
+const VERSION = '2.1.0'; // release.py and build.sh read this
 /* Sling Sled. Sections: save, catalogue, models, course generator, physics, view, input, sound, interface, loop */
 {
 const $ = id => document.getElementById(id), T = THREE, M = Math;
@@ -10,8 +10,23 @@ const newSeed = () => M.floor(M.random() * 1e9);
 
 /* ---------- save (Android SharedPreferences when in the app, localStorage otherwise) ---------- */
 const NAT = window.Native;
+/* A save can be damaged or tampered with and parts of it are shown on screen, so nothing is used as it comes: every field is rebuilt here with
+   the right type and a sane range. A NEW SAVE FIELD MUST BE ADDED HERE or it is dropped at the next start. mend() then checks ids against the game's own lists */
+function clean(r, d) {
+  const obj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {}; r = obj(r);
+  const num = (v, a, b, e) => typeof v === 'boolean' ? +v : typeof v === 'number' && v === v ? clamp(v, a, b) : e, int = (v, a, b, e) => M.round(num(v, a, b, e));
+  const isId = v => typeof v === 'string' && /^[a-z][a-zA-Z0-9_]{0,23}$/.test(v), id = (v, e) => isId(v) ? v : e, day = v => typeof v === 'string' && /^\d{4}-\d{1,2}-\d{1,2}$/.test(v) ? v : '';
+  const ids = (v, first) => [...new Set([...first, ...(Array.isArray(v) ? v.slice(0, 200).filter(isId) : [])])], map = (v, b) => { const o = {}; for (const k of Object.keys(obj(v)).slice(0, 200)) if (isId(k)) o[k] = num(v[k], 0, b, 0); return o; };
+  const BIG = 1e9, f = obj(r.fest), g = obj(r.gd), o = {
+    coins: int(r.coins, 0, BIG, d.coins), gems: int(r.gems, 0, BIG, d.gems), best: int(r.best, 0, BIG, d.best), lvl: int(r.lvl, 1, 99, d.lvl), seed: int(r.seed, 0, 4294967295, d.seed), eco: int(r.eco, 0, 99, 0), mount: int(r.mount, 0, 999, 0),
+    riders: ids(r.riders, d.riders), sleds: ids(r.sleds, d.sleds), rider: id(r.rider, d.rider), sled: id(r.sled, d.sled), up: map(r.up, 99), rk: map(r.rk, 999), col: map(r.col, 99), trs: ids(r.trs, []), trail: r.trail === 1 || r.trail === 2 ? r.trail : id(r.trail, 0),
+    day: day(r.day), tasks: (Array.isArray(r.tasks) ? r.tasks : []).slice(0, 12).map(obj).filter(t => isId(t.id)).map(t => ({ id: t.id, g: num(t.g, 1, BIG, 1), p: num(t.p, 0, BIG, 0), c: t.c ? 1 : 0 })),
+    fest: isId(f.id) ? { id: f.id, b: int(f.b, 0, BIG, 0), p: map(f.p, BIG), c: map(f.c, 1), n: int(f.n, 0, 99, 0), seen: f.seen ? 1 : 0, dealt: f.dealt ? 1 : 0 } : null,
+    gd: day(g.d) ? { d: g.d, b: int(g.b, 0, 99, 0), m: int(g.m, 0, 99, 0) } : null, bag: ids(r.bag, []), lastGame: id(r.lastGame, ''), snd: int(r.snd, 0, 1, 1), vib: int(r.vib, 0, 1, 1), shk: int(r.shk, 0, 1, 1), cam: int(r.cam, 0, 1, 1), sens: int(r.sens, 0, 2, d.sens), seen: int(r.seen, 0, 99, 0) };
+  if (typeof r.ver === 'string' && /^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(r.ver)) o.ver = r.ver; return o;
+}
 let S = { coins: 0, lvl: 1, seed: newSeed(), riders: ['pip'], sleds: ['wood'], rider: 'pip', sled: 'wood', up: {}, best: 0, eco: 0, gems: 0, rk: {}, mount: 0, fest: null, trail: 0, trs: [], col: {}, day: '', tasks: [], snd: 1, vib: 1, sens: 1, seen: 0 };
-try { const r = NAT ? NAT.load() : localStorage.getItem('slingsled'); if (r) S = Object.assign(S, JSON.parse(r)); } catch (e) { }
+try { const r = NAT ? NAT.load() : localStorage.getItem('slingsled'); S = clean(r ? JSON.parse(r) : {}, S); } catch (e) { S = clean({}, S); }
 if (!S.eco) { S.coins = M.round(S.coins * .3); S.best = 0; S.lvl = 1; S.eco = 2; }
 for (const [k, n] of [['spark', 2], ['blast', 4], ['comet', 7]]) S.gems += (S.rk[k] || 0) * n; S.rk = {}; // 1.4: stored rockets became side rockets, so their gems go back
 if (S.eco < 3) { S.best = 0; S.eco = 3; } // 1.3: a longer, faster map, so earlier distances don't compare // older saves: coins are now worth more, and distances are measured on a new map
@@ -1368,7 +1383,8 @@ $('fgo').onclick = () => { audio(); $('fintro').classList.add('hide'); }; $('fse
 $('evb').onclick = () => { audio(); openShop('event'); };
 $('bclose').onclick = () => { snapCam = true; setMode('home'); };
 $('bnew').onclick = () => { const was = bioOf(S.seed); for (let i = 0; i < 12; i++) { S.seed = newSeed(); if (bioOf(S.seed) !== was) break; } save(); newCourse(); refresh(); };
-let backTo = 'run'; const opts = () => { $('bshk').textContent = 'Speed shake: ' + (S.shk === 0 ? 'off' : 'on'); $('bsnd').textContent = 'Sound: ' + (S.snd ? 'on' : 'off'); $('bsen').textContent = 'Steering: ' + SENS[S.sens][0]; $('btrl').classList.toggle('hide', !S.trs.length); $('btrl').textContent = 'Trail: ' + (S.trail ? 'on' : 'off'); $('ver').textContent = 'Version ' + VERSION; $('bvib').textContent = 'Vibration: ' + (S.vib ? 'on' : 'off'); };
+let backTo = 'run'; const camBtn = () => { const n = S.cam ? 'Close' : 'Classic'; $('camn').textContent = n; $('bcam').setAttribute('aria-label', 'Camera: ' + n + '. Tap to change'); $('bcm').textContent = 'Camera: ' + n.toLowerCase(); }, camFlip = () => { S.cam = S.cam ? 0 : 1; save(); camBtn(); tone(460, S.cam ? 690 : 345, .08, .1); }; $('bcam').onclick = $('bcm').onclick = camFlip; camBtn();
+const opts = () => { $('bshk').textContent = 'Speed shake: ' + (S.shk === 0 ? 'off' : 'on'); $('bsnd').textContent = 'Sound: ' + (S.snd ? 'on' : 'off'); $('bsen').textContent = 'Steering: ' + SENS[S.sens][0]; $('btrl').classList.toggle('hide', !S.trs.length); $('btrl').textContent = 'Trail: ' + (S.trail ? 'on' : 'off'); $('ver').textContent = 'Version ' + VERSION; $('bvib').textContent = 'Vibration: ' + (S.vib ? 'on' : 'off'); };
 const pause = () => { if (mode !== 'run') return; backTo = 'run'; opts(); $('ptitle').textContent = 'Paused'; $('bres').textContent = 'Keep sledding'; $('bre').classList.remove('hide'); setMode('pause'); ptr = null; stick(); };
 $('bpause').onclick = pause; $('bset').onclick = () => { backTo = 'home'; opts(); $('ptitle').textContent = 'Settings'; $('bres').textContent = 'Done'; $('bre').classList.add('hide'); setMode('settings'); };
 $('bres').onclick = () => setMode(backTo); $('bre').onclick = () => { resetRun(); snapCam = true; setMode('home'); };
@@ -1610,6 +1626,9 @@ const EDGE = (() => { // streaks that live along the border of the screen and ru
     fragmentShader: `uniform vec3 tint; varying vec2 q; varying float f; void main() { gl_FragColor = vec4(tint, f * .95 * q.y * (1. - q.x * q.x * q.x * q.x)); }` }));
   m.frustumCulled = false; m.renderOrder = 30; m.visible = false; cam.add(m); return { m, u: m.material.uniforms, k: 0, gold: new T.Color(1, .82, .35), white: new T.Color(1, 1, 1) }; })();
 const SUNV = new T.Vector3(-32, 48, 30), LAX = (() => { const f = SUNV.clone().normalize(), a = new T.Vector3(0, 1, 0).cross(f).normalize(); return [[a, 52 / 1024], [f.clone().cross(a), 66 / 1024]]; })();
+/* Two cameras. Close sits lower, nearer and turns further with the sled, so it stays behind the rider; Classic is the higher, wider view. camK blends between them */
+const CAMS = [{ d: 13.2, h: 6.6, tilt: 6.5, clear: 2.8, turn: .24, lag: .04, aim: 1, ahead: 12, rise: 1.1 }, { d: 9.8, h: 4.7, tilt: 4.8, clear: 2.2, turn: .38, lag: .026, aim: .5, ahead: 12, rise: 1.3 }];
+let camK = S.cam, homeK = 1; const CV = {}; const camSet = () => { const A = CAMS[0], B = CAMS[1]; for (const k in A) CV[k] = lerp(A[k], B[k], camK); const t = M.max(0, rider.tall - 1.5) * camK; CV.h += t * .7; CV.d += t * .9; };
 let shk = 0, sink = 0, snapCam = true, camY = 0, camU = 0, camS = 0, camLag = 0, camA = 0, boostF = 0, camP = new T.Vector3(), look = new T.Vector3(), hudT = 0;
 function view(dt) {
   // physics ticks 120 times a second; draw the exact point between the last two ticks, whatever the screen's refresh rate
@@ -1637,8 +1656,8 @@ function view(dt) {
   else if (mode === 'shop') {
     const a = -.75 + M.sin(time * .5) * .9, tl = rider.tall + .6; camD = 3.6 + tl * 1.55; camP.set(player.position.x + M.sin(a) * camD, y + tl * .5 + camD * .26, player.position.z - M.cos(a) * camD); look.set(player.position.x, y + tl * .5, player.position.z); cam.fov = 44 / M.min(1, cam.aspect * 1.25); cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * .28, innerWidth, innerHeight); snapCam = true; cam.position.copy(camP); cam.lookAt(look);
   } else {
-    if (cam.view && cam.view.enabled) cam.clearViewOffset(); camD = 13.5; const f = snapCam ? 1 : 1 - M.exp(-dt * 6.5); camU = lerp(camU, uu, snapCam ? 1 : 1 - M.exp(-dt * 9)); const csl = C.gs(q, uu); const ty = y + 6.6 - clamp(csl, -.7, .4) * 6.5; camY = lerp(camY, ty, snapCam ? 1 : 1 - M.exp(-dt * 6));
-    const bs = P.st === 'aim' ? -.4 - P.pull * 2.4 : q; camLag = lerp(camLag, aiming ? q - bs : M.min(P.v, 80) * .04, snapCam ? 1 : 1 - M.exp(-dt * 5)); camS = q - camLag; camA = lerp(camA, aiming ? 0 : P.ph * .24, 1 - M.exp(-dt * 4.5)); if (snapCam) camA = 0; const cd = 13.2 + boostF * .8, cq = camS - cd * M.cos(camA), cu = camU - cd * M.sin(camA); camP.set(C.cx(cq) + cu, M.max(camY, C.terr(cq, cu) + 2.8), -cq); const lq = camS + 12 * M.cos(camA), lu = camU + 12 * M.sin(camA); look.set(C.cx(lq) + lu, lerp(y, C.terr(lq, lu), .4) + 1.1, -lq); snapCam = false;
+    if (cam.view && cam.view.enabled) cam.clearViewOffset(); camK = snapCam || M.abs(S.cam - camK) < .002 ? S.cam : lerp(camK, S.cam, 1 - M.exp(-dt * 7)); homeK = lerp(homeK, mode === 'home' || mode === 'settings' ? 1 : 0, snapCam ? 1 : 1 - M.exp(-dt * 5)); camSet(); camD = CV.d + .3; camU = lerp(camU, uu, snapCam ? 1 : 1 - M.exp(-dt * 9)); const csl = C.gs(q, uu); const ty = y + CV.h - clamp(csl, -.7, .4) * CV.tilt; camY = lerp(camY, ty, snapCam ? 1 : 1 - M.exp(-dt * 6));
+    const bs = P.st === 'aim' ? -.4 - P.pull * 2.4 : q; camLag = lerp(camLag, aiming ? (q - bs) * CV.aim : M.min(P.v, 80) * CV.lag, snapCam ? 1 : 1 - M.exp(-dt * 5)); camS = q - camLag; camA = lerp(camA, aiming ? 0 : P.ph * CV.turn, 1 - M.exp(-dt * 4.5)); if (snapCam) camA = 0; const cd = CV.d + boostF * .8, cq = camS - cd * M.cos(camA), cu = camU - cd * M.sin(camA); camP.set(C.cx(cq) + cu, M.max(camY, C.terr(cq, cu) + CV.clear), -cq); const lq = camS + CV.ahead * M.cos(camA), lu = camU + CV.ahead * M.sin(camA); look.set(C.cx(lq) + lu, lerp(y, C.terr(lq, lu), .4) + CV.rise - camK * homeK * (cam.aspect < .55 ? 2.4 : .6), -lq); snapCam = false;
     if (shake > 0) { shake = M.max(0, shake - dt * 2.6); const k = shake * shake * .5; camP.x += (M.random() - .5) * k; camP.y += (M.random() - .5) * k; }
     { const w = S.shk === 0 || mode !== 'run' || P.st !== 'run' ? 0 : smooth((P.v - 42) / 40) * (P.gr ? 1 : .45) + boostF * .45 * smooth((P.v - 25) / 30); shk = lerp(shk, w, 1 - M.exp(-dt * 5)); if (shk > .01) { const t = time; camP.x += (M.sin(t * 47) * .6 + M.sin(t * 71 + 1.3) * .4) * .05 * shk; camP.y += (M.sin(t * 53 + 2) * .6 + M.sin(t * 83) * .4) * .06 * shk; look.x += M.sin(t * 39 + .7) * .045 * shk; } } // a light rumble that grows with speed
     cam.position.copy(camP); cam.lookAt(look); if (shk > .01) cam.rotateZ((M.sin(time * 43) + M.sin(time * 61 + 2) * .6) * .0022 * shk); cam.fov = cam.baseFov + boostF * 7 + clamp((P.v - 32) * .2, 0, 10);
@@ -1689,7 +1708,14 @@ function frame(t) {
   requestAnimationFrame(frame); if (window.__hold) return; const raw = (t - lt) / 1000; lt = t; frameStep(raw); mode === 'mini' ? R.render(MS, MC) : R.render(scene, cam);
   if (mode === 'run' && raw < .25) { slow += raw; if (++fN === 90) { const a = slow / 90; if (a > .0195 && q < 5) { ease = 1; if (a > .03) lighter(); } slow = fN = 0; } } else if (ease && mode !== 'run') lighter(); // mild slowness waits until the run is over, since resizing causes a hitch itself
 }
-live(); resize(); dress(); setEvent(S.fest ? evOf(S.fest.id) : FEST.ev()); newCourse(); setMode('home'); news(); setTimeout(announce, 700); requestAnimationFrame(t => { frame(t); if (NAT && NAT.ready) NAT.ready(); });
+function mend() { // only things that exist in the game
+  const has = (A, k) => A.some(q => q.id === k), own = (o, k) => Object.prototype.hasOwnProperty.call(o, k), keep = (o, ok) => { for (const k in o) if (!ok(k)) delete o[k]; };
+  S.riders = S.riders.filter(k => has(RIDERS, k)); S.sleds = S.sleds.filter(k => has(SLEDS, k)); if (!S.riders.includes(S.rider)) S.rider = S.riders[0]; if (!S.sleds.includes(S.sled)) S.sled = S.sleds[0];
+  keep(S.up, k => has(UPS, k)); for (const k in S.up) S.up[k] = clamp(M.round(S.up[k]), 0, UMAX); keep(S.col, k => has(SLEDS, k) && !!PALS[S.col[k]]);
+  S.trs = S.trs.filter(k => has(EVENTS, k)); if (!S.trs.includes(S.trail)) S.trail = 0; S.tasks = S.tasks.filter(t => own(TASKS, t.id)); S.bag = S.bag.filter(k => own(GAMES, k));
+  if (S.fest) { const e = /\d{4}$/.test(S.fest.id) && evOf(S.fest.id); if (!e) S.fest = null; else { keep(S.fest.p, k => own(e.ch, k)); keep(S.fest.c, k => own(e.ch, k)); } }
+}
+mend(); live(); resize(); dress(); setEvent(S.fest ? evOf(S.fest.id) : FEST.ev()); newCourse(); setMode('home'); news(); setTimeout(announce, 700); requestAnimationFrame(t => { frame(t); if (NAT && NAT.ready) NAT.ready(); });
 
 /* test hooks, used by the build checks */
 window.__g = { get P() { return P; }, get C() { return C; }, get S() { return S; }, get K() { return K; }, get mode() { return mode; }, genCourse, buildWorld, newCourse, resetRun, launch, step, stats, advance, view, hud, setMode, openShop, finish, fire, MG, PR, GAMES, fest, drawFest, addBells, announce, FEST, startMini, miniStep, endMini, dealGame, pourDone, EVENTS, EDGE, evOf, prop, bld, get EVX() { return EVX; }, get CHAL() { return CHAL; }, get FSHOP() { return FSHOP; }, aimSky, RIDERS, SLEDS, PALS, SB, buildRider, buildSled, twoTones, thumbs, drawShop, RK, meshY, BIO, bioOf, draw: () => mode === 'mini' ? R.render(MS, MC) : R.render(scene, cam), info: () => R.info.render, ev, live, ground };
