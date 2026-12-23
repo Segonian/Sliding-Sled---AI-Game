@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '1.9.0'; // release.py and build.sh read this
+const VERSION = '2.0.1'; // release.py and build.sh read this
 /* Sling Sled. Sections: save, catalogue, models, course generator, physics, view, input, sound, interface, loop */
 {
 const $ = id => document.getElementById(id), T = THREE, M = Math;
@@ -10,8 +10,23 @@ const newSeed = () => M.floor(M.random() * 1e9);
 
 /* ---------- save (Android SharedPreferences when in the app, localStorage otherwise) ---------- */
 const NAT = window.Native;
+/* A save can be damaged or tampered with and parts of it are shown on screen, so nothing is used as it comes: every field is rebuilt here with
+   the right type and a sane range. A NEW SAVE FIELD MUST BE ADDED HERE or it is dropped at the next start. mend() then checks ids against the game's own lists */
+function clean(r, d) {
+  const obj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {}; r = obj(r);
+  const num = (v, a, b, e) => typeof v === 'boolean' ? +v : typeof v === 'number' && v === v ? clamp(v, a, b) : e, int = (v, a, b, e) => M.round(num(v, a, b, e));
+  const isId = v => typeof v === 'string' && /^[a-z][a-zA-Z0-9_]{0,23}$/.test(v), id = (v, e) => isId(v) ? v : e, day = v => typeof v === 'string' && /^\d{4}-\d{1,2}-\d{1,2}$/.test(v) ? v : '';
+  const ids = (v, first) => [...new Set([...first, ...(Array.isArray(v) ? v.slice(0, 200).filter(isId) : [])])], map = (v, b) => { const o = {}; for (const k of Object.keys(obj(v)).slice(0, 200)) if (isId(k)) o[k] = num(v[k], 0, b, 0); return o; };
+  const BIG = 1e9, f = obj(r.fest), g = obj(r.gd), o = {
+    coins: int(r.coins, 0, BIG, d.coins), gems: int(r.gems, 0, BIG, d.gems), best: int(r.best, 0, BIG, d.best), lvl: int(r.lvl, 1, 99, d.lvl), seed: int(r.seed, 0, 4294967295, d.seed), eco: int(r.eco, 0, 99, 0), mount: int(r.mount, 0, 999, 0),
+    riders: ids(r.riders, d.riders), sleds: ids(r.sleds, d.sleds), rider: id(r.rider, d.rider), sled: id(r.sled, d.sled), up: map(r.up, 99), rk: map(r.rk, 999), col: map(r.col, 99), trs: ids(r.trs, []), trail: r.trail === 1 || r.trail === 2 ? r.trail : id(r.trail, 0),
+    day: day(r.day), tasks: (Array.isArray(r.tasks) ? r.tasks : []).slice(0, 12).map(obj).filter(t => isId(t.id)).map(t => ({ id: t.id, g: num(t.g, 1, BIG, 1), p: num(t.p, 0, BIG, 0), c: t.c ? 1 : 0 })),
+    fest: isId(f.id) ? { id: f.id, b: int(f.b, 0, BIG, 0), p: map(f.p, BIG), c: map(f.c, 1), n: int(f.n, 0, 99, 0), seen: f.seen ? 1 : 0, dealt: f.dealt ? 1 : 0 } : null,
+    gd: day(g.d) ? { d: g.d, b: int(g.b, 0, 99, 0), m: int(g.m, 0, 99, 0) } : null, bag: ids(r.bag, []), lastGame: id(r.lastGame, ''), snd: int(r.snd, 0, 1, 1), vib: int(r.vib, 0, 1, 1), shk: int(r.shk, 0, 1, 1), sens: int(r.sens, 0, 2, d.sens), seen: int(r.seen, 0, 99, 0) };
+  if (typeof r.ver === 'string' && /^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(r.ver)) o.ver = r.ver; return o;
+}
 let S = { coins: 0, lvl: 1, seed: newSeed(), riders: ['pip'], sleds: ['wood'], rider: 'pip', sled: 'wood', up: {}, best: 0, eco: 0, gems: 0, rk: {}, mount: 0, fest: null, trail: 0, trs: [], col: {}, day: '', tasks: [], snd: 1, vib: 1, sens: 1, seen: 0 };
-try { const r = NAT ? NAT.load() : localStorage.getItem('slingsled'); if (r) S = Object.assign(S, JSON.parse(r)); } catch (e) { }
+try { const r = NAT ? NAT.load() : localStorage.getItem('slingsled'); S = clean(r ? JSON.parse(r) : {}, S); } catch (e) { S = clean({}, S); }
 if (!S.eco) { S.coins = M.round(S.coins * .3); S.best = 0; S.lvl = 1; S.eco = 2; }
 for (const [k, n] of [['spark', 2], ['blast', 4], ['comet', 7]]) S.gems += (S.rk[k] || 0) * n; S.rk = {}; // 1.4: stored rockets became side rockets, so their gems go back
 if (S.eco < 3) { S.best = 0; S.eco = 3; } // 1.3: a longer, faster map, so earlier distances don't compare // older saves: coins are now worth more, and distances are measured on a new map
@@ -1313,10 +1328,10 @@ function fire() { stats(); $('news').classList.add('hide'); P.s = -.4 - P.pull *
 /* ---------- interface ---------- */
 const LAY = { home: ['home'], aim: ['aim'], run: ['hud'], shop: ['shop'], result: ['result'], pause: ['pause'], pour: ['pour'], mini: ['mini'], settings: ['home', 'pause'] };
 function setMode(m) { mode = m; for (const i of ['home', 'aim', 'hud', 'shop', 'result', 'pause', 'pour', 'mini']) $(i).classList.toggle('hide', !LAY[m].includes(i)); stick(); if (m === 'home') { refresh(); } if (m === 'run' && !P.uiInit) { P.uiInit = 1; $('pb').style.left = clamp(S.best / C.L, 0, 1) * 100 + '%'; $('pb').classList.toggle('hide', S.best < 60); P.mile = 500; P.best0 = S.best; $('rbw').classList.toggle('hide', !C.fe); shown.bl = shown.rc = shown.dm = shown.sv = null; $('chips').innerHTML = ''; } if (m !== 'run' && AC) wind.gain.setTargetAtTime(0, AC.currentTime, .1); }
-const refresh = () => { daily(); drawMount(); document.querySelectorAll('.gn').forEach(e => e.textContent = S.gems); const fc = festClaims(), eb = $('evb'); eb.classList.toggle('soon', !S.fest); if (S.fest) { eb.innerHTML = `${BELL}<span>${EVX.n}</span><b>${fc ? fc + ' to claim' : BELL + S.fest.b}</b>`; } else { const q = FEST.soon()[0]; eb.innerHTML = `${q.e.svg}<span>Next: ${q.e.n}</span><b>${inDays(q.a)}</b>`; } tick(); const n = claimable(); $('dot').textContent = n || ''; $('dot').classList.toggle('hide', !n); document.querySelectorAll('.cn').forEach(e => e.textContent = S.coins.toLocaleString('en')); $('lvl').textContent = `${C.th.n}, finish at ${C.L.toLocaleString('en')} m`; $('bst').textContent = S.best ? `Your best: ${S.best.toLocaleString('en')} m` : 'How far can you get?'; };
+const refresh = () => { daily(); drawMount(); document.querySelectorAll('.gn').forEach(e => e.textContent = S.gems); const fc = festClaims(), eb = $('evb'); eb.classList.toggle('soon', !S.fest); if (S.fest) { eb.innerHTML = `${BELL}<span>${EVX.n}</span><b>${fc ? fc + ' to claim' : num(S.fest.b)}</b>`; } else { const q = FEST.soon()[0]; eb.innerHTML = `${q.e.svg}<span>Next: ${q.e.n}</span><b>${inDays(q.a)}</b>`; } tick(); const n = claimable(); $('dot').textContent = n || ''; $('dot').classList.toggle('hide', !n); document.querySelectorAll('.cn').forEach(e => e.textContent = S.coins.toLocaleString('en')); $('lvl').innerHTML = `<svg aria-hidden="true"><use href="#m-${C.bio ? Object.keys(BIO).find(k => BIO[k] === C.bio) : 'alpine'}"/></svg><span>${C.th.n}, finish at ${C.L.toLocaleString('en')} m</span>`; $('bst').textContent = S.best ? `Your best: ${S.best.toLocaleString('en')} m` : 'How far can you get?'; };
 function newCourse() { buildWorld(genCourse(S.lvl, S.seed)); resetRun(); stats(); snapCam = true; tp.fill(0); tgeo.attributes.position.needsUpdate = true; tl = null; grow(0, true); warm(); }
 function warm() { Object.values(TX).concat(Object.values(signTex).map(m => m.map)).forEach(t => R.initTexture(t)); R.compile(scene, cam); } // load shaders and textures now rather than mid-run
-const GEM = '<svg class="gem" viewBox="0 0 24 24"><path d="M6 3h12l5 7-11 12L1 10z" fill="#18b7a0"/><path d="M6 3h12l5 7H1z" fill="#7ff0dc"/><path d="M8.500 10h7L12 22z" fill="#0c8e7d"/></svg>';
+const GEM = '<svg class="gem" viewBox="0 0 24 24"><path d="M6 2.500h12l5 7L12 22.500 1 9.500z" fill="#12a08c"/><path d="M6 2.500h12l5 7H1z" fill="#6fe8d2"/><path d="M8 9.500h8l-4 13z" fill="#0b7d6c"/><path d="M6 2.500l2 7H1zM18 2.500l-2 7h7z" fill="#a6f5e6"/><path d="M8.500 4.500h4" stroke="#fff" stroke-width="1.500" stroke-linecap="round"/></svg>'; document.querySelectorAll('.gi').forEach(e => e.innerHTML = GEM);
 const DISC = '<span class="disc s"></span>';
 let lastWin = false;
 function finish(win, now) {
@@ -1344,7 +1359,7 @@ const hex = c => '#' + c.toString(16).padStart(6, '0');
 function colorRow() { const n = S.col[S.sled] || 0, [A, B] = twoTones(S.sled), at0 = q => q ? hex([...q.m][0]) : '#ffffff'; return `<div class="cols"><h2 class="s">${SLEDS.find(q => q.id === S.sled).n} color: <span>${PALS[n][0]}</span></h2><div class="sw">` + PALS.map((p, i) => `<button data-col="${i}" class="${i === n ? 'on' : ''}" aria-label="${p[0]}" style="--a:${i ? hex(p[1]) : at0(A)};--b:${i ? hex(p[2]) : at0(B)}"></button>`).join('') + '</div></div>'; }
 function drawShop() {
   refresh(); document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === tab)); let h = '';
-  $('tev').textContent = S.fest ? EVX.tab : 'Events'; if (tab === 'event') h = drawFest(); else if (tab === 'tasks') h = drawTasks();
+  if (tab === 'event') h = drawFest(); else if (tab === 'tasks') h = drawTasks();
   else if (tab === 'up') for (const g of ['Sled', 'Rider']) h += `<h2 class="s">${g === 'Sled' ? 'Sled and slingshot' : 'Rider skills'}</h2><div class="grid">` + UPS.filter(u => u.g === g).map(u => { const l = S.up[u.id] || 0; return `<div class="card"><h3>${u.n}</h3><p>${u.d}</p><div class="pips">${Array.from({ length: UMAX }, (_, i) => `<i class="${i < l ? 'f' : ''}"></i>`).join('')}</div>${l >= UMAX ? '<button disabled>Maxed out</button>' : priced(ucost(u, l), `data-u="${u.id}"`)}</div>`; }).join('') + '</div>';
   else { const A = tab === 'riders' ? RIDERS : SLEDS, own = S[tab], sel = S[tab === 'riders' ? 'rider' : 'sled']; h = (tab === 'sleds' ? colorRow() : '') + '<div class="grid i">' + A.filter(q => !q.ev || own.includes(q.id) || S.fest && EVX.pay[q.id]).map(q => `<div class="card ${q.id === sel ? 'on' : ''}"><img alt="${q.n}" ${face(q.id)}><h3>${q.n}</h3><p>${q.d}</p>${q.id === sel ? '<button disabled>In use</button>' : own.includes(q.id) ? `<button class="w" data-e="${q.id}">Use</button>` : q.ev ? fprice(FSHOP.find(x => x.id === q.id)) : priced(q.c, `data-b="${q.id}"`)}</div>`).join('') + '</div>'; if (tab === 'sleds' && S.trs.length) h += `<h2 class="s" style="margin-top:1.3rem">Trails</h2><div class="grid">` + S.trs.map(id => { const e = EVENTS.find(x => x.id === id), on = S.trail === id; return `<div class="card ${on ? 'on' : ''}"><h3>${e.trail[0]}</h3><p>Leaves a glittering trail behind any sled.</p><button class="w" data-tr="${on ? '' : id}">${on ? 'Turn off' : 'Use'}</button></div>`; }).join('') + '</div>'; }
   const sx = document.querySelector('#list .sw'), keep = sx ? sx.scrollLeft : 0; $('list').innerHTML = h; { const e = document.querySelector('#list .sw'); if (e) e.scrollLeft = keep; } portraits();
@@ -1402,15 +1417,42 @@ function rockets() { // hold-to-burn button with a fuel ring
 const burn = () => { if (mode !== 'run' || P.st !== 'run' || !(P.fuel > 0)) return; P.burn = P.burn ? 0 : 1; audio(); buzz(40); if (P.burn) { noise(2600, .5, .35); tone(120, 500, .4, .16, 'sawtooth'); } else tone(400, 160, .2, .1); }; // tap to fire, tap again to save the rest
 $('burn').addEventListener('pointerdown', e => { e.preventDefault(); burn(); });
 function drawMount() { // start screen: add, upgrade or take off
-  const q = RK(S.mount + 1), has = S.mount ? RK(S.mount) : null; $('mtext').innerHTML = has ? `${has.n} rockets: ${has.t}s every run on this mountain` : 'Side rockets last this whole mountain'; const b = $('madd'); b.innerHTML = `${has ? 'Upgrade to ' + q.n : 'Add rockets'} ${GEM}${q.g}`; b.disabled = S.gems < q.g;
+  const q = RK(S.mount + 1), has = S.mount ? RK(S.mount) : null; $('mtext').innerHTML = has ? `<b>${has.n} rockets</b>${has.t}s of fuel every run on this mountain` : '<b>Side rockets</b>Stay on for this whole mountain'; const b = $('madd'); b.innerHTML = `${has ? 'Upgrade to ' + q.n : 'Add rockets'} ${GEM}${q.g}`; b.disabled = S.gems < q.g;
 }
 const remount = () => { save(); resetRun(); refresh(); };
 $('madd').onclick = () => { const q = RK(S.mount + 1); audio(); if (S.gems < q.g) return; S.gems -= q.g; S.mount++; tone(420, 1260, .3, .14, 'square'); buzz(30); remount(); puff(player.position.x, player.position.y + .6, player.position.z, 18, [0xffe14d, 0xffffff], 5, 5, .6); };
 
 /* ---------- holidays: each has its own money. It comes only from the slopes and challenges, only it buys holiday things, and leftovers turn into coins ---------- */
 let EVX = null, CHAL = {}, FSHOP = [], BELL = EVENTS[0].svg; const cap1 = s => s[0].toUpperCase() + s.slice(1), inDays = d => { const n = M.round((at(d.getFullYear(), d.getMonth() + 1, d.getDate()) - plus(FEST.now(), 0)) / 864e5); return n <= 0 ? 'now' : n === 1 ? 'tomorrow' : `in ${n} days`; };
+/* ---------- the interface's wardrobe: a knitted pattern, colors and what settles on top of the buttons, one outfit per holiday ---------- */
+const KNITS = {
+  flake: 'x..x..x|.x.x.x.|..xxx..|xxxoxxx|..xxx..|.x.x.x.|x..x..x', tree: '...o...|...x...|..xxx..|..xxx..|.xxxxx.|.xxxxx.|...x...', star: '...x...|...x...|xxxxxxx|.xxxxx.|..xxx..|.xx.xx.|.x...x.', burst: 'o..x..o|.x...x.|...o...|x.oxo.x|...o...|.x...x.|o..x..o', heart: '.......|.xx.xx.|xxxxxxx|xxxxxxx|.xxxxx.|..xxx..|...x...', smallheart: '.......|.......|..o.o..|.ooooo.|..ooo..|...o...|.......',
+  clover: '..x.x..|.xxxxx.|.xxoxx.|...o...|.xxoxx.|.xxoxx.|..oo...', coin: '..xxx..|.xxxxx.|xx...xx|xx.o.xx|xx...xx|.xxxxx.|..xxx..', lantern: '...o...|..xxx..|.xxxxx.|.oxoxo.|.xxxxx.|..xxx..|...o...', egg: '..xxx..|.xxxxx.|.oxoxo.|xxxxxxx|xoxoxox|.xxxxx.|..xxx..', tulip: '.x.x.x.|.xxxxx.|.xxxxx.|..xxx..|...o...|.o.o.o.|..ooo..', pumpkin: '...o...|.xxxxx.|xx.x.xx|xxxxxxx|x.x.x.x|xx.x.xx|.xxxxx.', bat: '.......|o.....o|oo.o.oo|ooooooo|.ooooo.|.o.o.o.|.......', leaf: '...x...|.x.x.x.|.xxxxx.|xxxoxxx|.xxoxx.|...o...|...o...', acorn: '...o...|.ooooo.|ooooooo|.xxxxx.|.xxxxx.|..xxx..|...x...' };
+const knit = (a, b, bg, fg, ac) => { // two motifs side by side between zigzag borders, every stitch a little V
+  const A = KNITS[a].split('|'), B = KNITS[b].split('|'), w = 9, hh = 7.4, P = { '.': '', x: '', o: '' }, W = 16, H = 11, at0 = (r, c) => r === 0 || r === H - 1 ? (c % 2 ? 'x' : '.') : r === 1 || r === H - 2 ? (c % 2 ? '.' : 'x') : c < 7 ? A[r - 2][c] : c > 7 && c < 15 ? B[r - 2][c - 8] : '.';
+  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) { const x = c * w, y = +(r * hh - 1).toFixed(1); P[at0(r, c)] += `M${x + .3} ${y}l4 3.500v6l-4-3.500zM${x + 8.7} ${y}l-4 3.500v6l4-3.500z`; }
+  return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W * w} ${(H * hh).toFixed(1)}" width="${W * w}" height="${(H * hh).toFixed(1)}"><rect width="100%" height="100%" fill="${bg}"/><rect width="100%" height="100%" fill="#000" opacity=".28"/><path fill="${bg}" d="${P['.']}"/><path fill="${fg}" d="${P.x}"/><path fill="${ac}" d="${P.o}"/></svg>`)}")`; };
+const capping = (k, c) => { // snow by default; icing, slime, grass or bunting in season
+  const s = { snow: `<path d="M0 0H72V8C67 17 59 16 54 10 50 16 41 19 35 12 30 17 21 16 17 9 12 15 5 15 0 8Z" fill="${c[0]}"/><path d="M0 7C5 14 12 14 17 8 21 15 30 16 35 11 41 18 50 15 54 9 59 15 67 16 72 7" fill="none" stroke="#16323c" stroke-opacity=".12" stroke-width="1.500"/>`,
+    drip: `<path d="M0 0H72V6C70 9 67 9 66 7 65 5 62 6 62 10V15a3 3 0 0 1-6 0V9C56 6 52 6 51 9 50 12 45 12 44 9 43 6 39 6 39 9V18a3.200 3.200 0 0 1-6.400 0V9C32 6 28 6 27 8 26 11 21 11 20 8 19 6 15 6 15 9V13a3 3 0 0 1-6 0V8C9 5 3 4 0 6Z" fill="${c[0]}"/>`,
+    grass: `<path d="M0 0H72V5L68 14 64 6 60 17 56 7 51 13 47 6 43 18 38 7 34 14 30 6 25 16 21 7 17 13 13 6 9 17 5 7 0 13Z" fill="${c[0]}"/>`,
+    bunting: `<path d="M0 2.500H72" stroke="#16323c" stroke-width="2"/>${[0, 1, 2].map(i => `<path d="M${i * 24 + 1} 2H${i * 24 + 23}L${i * 24 + 12} 19Z" fill="${c[i]}"/>`).join('')}` }[k];
+  return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 20" width="72" height="20">${s}</svg>`)}")`; };
+const SKIN = { // p button, pd its edge, a highlight, tint panel, k knit: [motif, motif, wool, stitch, second stitch], cap: [kind, ...colors]
+  plain: { p: '#d8402e', pd: '#93261a', a: '#ffc93c', ad: '#c08410', tint: '#e8f2f6', k: ['flake', 'tree', '#1d6a86', '#ffffff', '#ffc93c'], cap: ['snow', '#ffffff'] },
+  winter: { p: '#c8232c', pd: '#861520', a: '#ffd23a', ad: '#c08410', tint: '#eef4f1', k: ['flake', 'tree', '#17694f', '#ffffff', '#ff5a5a'], cap: ['snow', '#ffffff'] },
+  newyear: { p: '#5b4aa8', pd: '#372a78', a: '#ffd23a', ad: '#b8860b', tint: '#efecfa', k: ['burst', 'star', '#2b2160', '#ffd23a', '#ff8ac8'], cap: ['bunting', '#ffd23a', '#ff6fb4', '#4fd0e0'] },
+  lunar: { p: '#c8202a', pd: '#86101a', a: '#ffc531', ad: '#b87a08', tint: '#fbf1ea', k: ['coin', 'lantern', '#a3141d', '#ffc531', '#fff1d6'], cap: ['snow', '#ffc531'] },
+  valentine: { p: '#d6336c', pd: '#961d4a', a: '#ffc4d6', ad: '#c96f90', tint: '#fdeff4', k: ['heart', 'smallheart', '#fbd0de', '#d6336c', '#ffffff'], cap: ['snow', '#ffe6ee'] },
+  patrick: { p: '#1f8a4c', pd: '#115a30', a: '#ffd23a', ad: '#b8860b', tint: '#ecf7ee', k: ['clover', 'coin', '#14653a', '#9be8a6', '#ffd23a'], cap: ['snow', '#ffffff'] },
+  easter: { p: '#8058c0', pd: '#55378c', a: '#ffe27a', ad: '#c29a2c', tint: '#f5f1fb', k: ['egg', 'tulip', '#8a66cc', '#fff3c0', '#ff9dbd'], cap: ['grass', '#7ccf6a'] },
+  july4: { p: '#2a4b9b', pd: '#182f68', a: '#ffd23a', ad: '#b8860b', tint: '#eef2fb', k: ['star', 'burst', '#23408a', '#ffffff', '#ff5a68'], cap: ['bunting', '#e2384a', '#ffffff', '#e2384a'] },
+  halloween: { p: '#cf5510', pd: '#8a3406', a: '#ffc02e', ad: '#b8760b', tint: '#f3eefa', k: ['pumpkin', 'bat', '#2e1c4c', '#ff9234', '#9ae84a'], cap: ['drip', '#8fe04a'] },
+  thanks: { p: '#b04c18', pd: '#712d0a', a: '#ffc93c', ad: '#b8860b', tint: '#faf3e8', k: ['leaf', 'acorn', '#6b3a1c', '#ffab3a', '#ffe3a8'], cap: ['snow', '#f6d79a'] }
+};
+function dressUI(e) { const s = SKIN[e ? e.id : 'plain'] || SKIN.plain, st = document.documentElement.style; for (const k of ['p', 'pd', 'a', 'ad', 'tint']) st.setProperty('--' + k, s[k]); st.setProperty('--knit', knit(...s.k)); st.setProperty('--cap', capping(s.cap[0], s.cap.slice(1))); st.setProperty('--snow', s.cap[0] === 'bunting' ? '#ffffff' : s.cap[1]); $('orn').innerHTML = e ? e.svg : ''; $('tev').innerHTML = (e ? e.svg : '<svg aria-hidden="true"><use href="#i-event"/></svg>') + (e ? e.tab : 'Events'); }
 function setEvent(e) { // dress the whole game for this holiday
-  EVX = e; if (!e) return; CHAL = e.ch; FSHOP = e.shop; BELL = e.svg; Object.assign(TRAILS.candy, { n: e.lane, c: e.c }); paintSign('candy'); const st = document.documentElement.style; st.setProperty('--ev', e.c); st.setProperty('--evd', e.cd); $('rbi').innerHTML = e.svg; giftM.forEach(m => { m.g0 = m.g0 || m.geometry; m.geometry = e.sc ? prop('present', e) : m.g0; });
+  EVX = e; dressUI(e); if (!e) return; CHAL = e.ch; FSHOP = e.shop; BELL = e.svg; Object.assign(TRAILS.candy, { n: e.lane, c: e.c }); paintSign('candy'); $('rbi').innerHTML = e.svg; giftM.forEach(m => { m.g0 = m.g0 || m.geometry; m.geometry = e.sc ? prop('present', e) : m.g0; });
 }
 const fitem = q => q.t === 'gems' ? { n: `${q.n} gems`, d: `Up to ${q.max} times.` } : q.t === 'trail' ? { n: EVX.trail[0], d: 'Leaves a glittering trail behind any sled.' } : (q.t === 'rider' ? RIDERS : SLEDS).find(x => x.id === q.id);
 const fowned = q => q.t === 'gems' ? (S.fest.n || 0) >= q.max : q.t === 'trail' ? S.trs.includes(q.id) : S[q.t + 's'].includes(q.id);
@@ -1641,7 +1683,7 @@ let chipKey = '';
 const shown = {}, txt = (id, v) => { if (shown[id] !== v) { shown[id] = v; $(id).textContent = v; } };
 function hud(dt) {
   if (mode === 'aim') { $('gfill').style.transform = `scaleY(${P.pull})`; const lo = perfLow() * 100; if (shown.lo !== lo) { shown.lo = lo; $('gsweet').style.bottom = lo + '%'; $('gsweet').style.height = 95 - lo + '%'; } $('gt').style.opacity = P.pull > perfLow() && P.pull < .95 ? 1 : .35; return; }
-  if (mode !== 'run') return; rockets(); txt('sv', M.round(P.v * 3.6 / 1.6)); txt('rc', P.coins); if (shown.bl !== P.bells) { shown.bl = P.bells; $('rbl').textContent = P.bells; } const dm = M.max(0, M.min(C.L, P.s | 0)); if (shown.dm !== dm) { shown.dm = dm; $('pd').textContent = dm.toLocaleString('en') + ' m'; $('pf').style.transform = `scaleX(${clamp(P.s / C.L, 0, 1)})`; } if (P.st === 'run') { if (P.best0 >= 60 && dm > P.best0) { P.best0 = 0; toast('New best!'); tone(660, 1320, .3, .14, 'triangle'); } else if (dm >= P.mile) { toast(P.mile.toLocaleString('en') + ' m!'); P.mile += 500; } }
+  if (mode !== 'run') return; rockets(); { const v = M.round(P.v * 3.6 / 1.6); if (shown.sv !== v) { txt('sv', v); $('spd').style.setProperty('--v', M.min(1, v / 210).toFixed(3)); } } txt('rc', P.coins); if (shown.bl !== P.bells) { shown.bl = P.bells; $('rbl').textContent = P.bells; } const dm = M.max(0, M.min(C.L, P.s | 0)); if (shown.dm !== dm) { shown.dm = dm; $('pd').textContent = dm.toLocaleString('en') + ' m'; { const k = clamp(P.s / C.L, 0, 1); $('pf').style.transform = `scaleX(${k})`; $('pm').style.left = k * 100 + '%'; } } if (P.st === 'run') { if (P.best0 >= 60 && dm > P.best0) { P.best0 = 0; toast('New best!'); tone(660, 1320, .3, .14, 'triangle'); } else if (dm >= P.mile) { toast(P.mile.toLocaleString('en') + ' m!'); P.mile += 500; } }
   const a = [['rk', 'Rocket', 2.4 * K.rocket * K.pick], ['mg', 'Magnet', 10 * K.pick], ['sh', 'Shield', 14 * K.pick]].filter(x => P[x[0]] > 0), key = a.map(x => x[0]).join(); if (key !== chipKey) { chipKey = key; $('chips').innerHTML = a.map(x => `<div class="chip">${x[1]}<i id="ch_${x[0]}"></i></div>`).join(''); } a.forEach(x => { const el = $('ch_' + x[0]); if (el) el.style.transform = `scaleX(${clamp(P[x[0]] / x[2], 0, 1)})`; });
   if (AC && S.snd) { wind.gain.setTargetAtTime(clamp(P.v / 60, 0, 1) * .16, AC.currentTime, .08); windF.frequency.setTargetAtTime(250 + P.v * 22, AC.currentTime, .08); }
 }
@@ -1662,7 +1704,14 @@ function frame(t) {
   requestAnimationFrame(frame); if (window.__hold) return; const raw = (t - lt) / 1000; lt = t; frameStep(raw); mode === 'mini' ? R.render(MS, MC) : R.render(scene, cam);
   if (mode === 'run' && raw < .25) { slow += raw; if (++fN === 90) { const a = slow / 90; if (a > .0195 && q < 5) { ease = 1; if (a > .03) lighter(); } slow = fN = 0; } } else if (ease && mode !== 'run') lighter(); // mild slowness waits until the run is over, since resizing causes a hitch itself
 }
-live(); resize(); dress(); setEvent(S.fest ? evOf(S.fest.id) : FEST.ev()); newCourse(); setMode('home'); news(); setTimeout(announce, 700); requestAnimationFrame(t => { frame(t); if (NAT && NAT.ready) NAT.ready(); });
+function mend() { // only things that exist in the game
+  const has = (A, k) => A.some(q => q.id === k), own = (o, k) => Object.prototype.hasOwnProperty.call(o, k), keep = (o, ok) => { for (const k in o) if (!ok(k)) delete o[k]; };
+  S.riders = S.riders.filter(k => has(RIDERS, k)); S.sleds = S.sleds.filter(k => has(SLEDS, k)); if (!S.riders.includes(S.rider)) S.rider = S.riders[0]; if (!S.sleds.includes(S.sled)) S.sled = S.sleds[0];
+  keep(S.up, k => has(UPS, k)); for (const k in S.up) S.up[k] = clamp(M.round(S.up[k]), 0, UMAX); keep(S.col, k => has(SLEDS, k) && !!PALS[S.col[k]]);
+  S.trs = S.trs.filter(k => has(EVENTS, k)); if (!S.trs.includes(S.trail)) S.trail = 0; S.tasks = S.tasks.filter(t => own(TASKS, t.id)); S.bag = S.bag.filter(k => own(GAMES, k));
+  if (S.fest) { const e = /\d{4}$/.test(S.fest.id) && evOf(S.fest.id); if (!e) S.fest = null; else { keep(S.fest.p, k => own(e.ch, k)); keep(S.fest.c, k => own(e.ch, k)); } }
+}
+mend(); live(); resize(); dress(); setEvent(S.fest ? evOf(S.fest.id) : FEST.ev()); newCourse(); setMode('home'); news(); setTimeout(announce, 700); requestAnimationFrame(t => { frame(t); if (NAT && NAT.ready) NAT.ready(); });
 
 /* test hooks, used by the build checks */
 window.__g = { get P() { return P; }, get C() { return C; }, get S() { return S; }, get K() { return K; }, get mode() { return mode; }, genCourse, buildWorld, newCourse, resetRun, launch, step, stats, advance, view, hud, setMode, openShop, finish, fire, MG, PR, GAMES, fest, drawFest, addBells, announce, FEST, startMini, miniStep, endMini, dealGame, pourDone, EVENTS, EDGE, evOf, prop, bld, get EVX() { return EVX; }, get CHAL() { return CHAL; }, get FSHOP() { return FSHOP; }, aimSky, RIDERS, SLEDS, PALS, SB, buildRider, buildSled, twoTones, thumbs, drawShop, RK, meshY, BIO, bioOf, draw: () => mode === 'mini' ? R.render(MS, MC) : R.render(scene, cam), info: () => R.info.render, ev, live, ground };
