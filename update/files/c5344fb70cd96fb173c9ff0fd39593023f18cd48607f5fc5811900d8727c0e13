@@ -1,5 +1,5 @@
 'use strict';
-const VERSION = '2.9.0'; // release.py and build.sh read this
+const VERSION = '2.10.1'; // release.py and build.sh read this
 /* Sling Sled. Sections: save, catalogue, models, course generator, physics, view, input, sound, interface, loop */
 {
 const $ = id => document.getElementById(id), T = THREE, M = Math;
@@ -941,18 +941,18 @@ function genCourse(lvl, seed) { // pure data, no rendering
   const pick = o => { let t = 0; for (const k in o) t += o[k]; t *= r(); for (const k in o) if ((t -= o[k]) <= 0) return k; return Object.keys(o)[0]; }, rr = (a, b) => a + r() * (b - a);
   // long profile
   // big sweeping hills: a long climb to an apex, then a longer sweep down the far side. The crest is round: go over it slowly and you slide down, fast and you fly
-  let s = 8, y = 0, last = 'flat'; const tops = [], put = (t, len, dh, a = 0, b = 0) => { segs.push({ t, s, e: s + len, y, dh, a, b, n: t === 'rolls' ? M.round(len / 66) : 0, amp: rr(2, 3) }); s += len; y += dh; };
+  let s = 8, y = 0, last = 'flat'; const tops = [], flats = [], put = (t, len, dh, a = 0, b = 0) => { segs.push({ t, s, e: s + len, y, dh, a, b, n: t === 'rolls' ? M.round(len / 66) : 0, amp: rr(2, 3) }); s += len; y += dh; };
   put('sweep', 210, -58, .12, .3);
   while (s < L - 520) {
-    const t = pick({ hill: 5, flat: last === 'hill' ? 1.1 : 0, rolls: last === 'hill' ? 1.3 : 0, drop: last === 'hill' ? .8 : 0 }); last = t;
+    const t = pick({ hill: last === 'hill' ? 2.4 : 5, flat: last === 'hill' ? 2.6 : 0, rolls: last === 'hill' ? 1.1 : 0, drop: last === 'hill' ? .6 : 0 }); last = t;
     if (t === 'hill') { const k = rr(.7, 1.3); put('climb', rr(125, 150) + 35 * k, 20 * k, .5, .11); tops.push(s); put('sweep', rr(200, 250) + 60 * k, -(33 + 25 * k), .08, .42); }
-    else if (t === 'flat') put(t, rr(60, 110), -4); else if (t === 'rolls') put(t, 66 * (2 + (r() * 2 | 0)), -rr(12, 17)); else put(t, rr(110, 160), -rr(14, 20), .3, .3);
+    else if (t === 'flat') { const n = rr(130, 220); flats.push([s, s + n]); put(t, n, -n * .03); } else if (t === 'rolls') put(t, 66 * (2 + (r() * 2 | 0)), -rr(12, 17)); else put(t, rr(110, 160), -rr(14, 20), .3, .3);
   }
   put('flat', M.max(20, L - 200 - s), -(L - 200 - s) * .07); put('climb', 150, 10, .4, .3); put('flat', L + OUT + 80 - s, -3);
   const bend = (t, a, b) => { if (!a) return lerp(t, smooth(t), .8); const m = 1 / (1 - (a + b) / 2); return t < a ? m * t * t / (2 * a) : t < 1 - b ? m * (t - a / 2) : 1 - m * (1 - t) * (1 - t) / (2 * b); }; // a slope that eases in over its first part a and out over its last part b
   let gi = 0; for (let i = 0; i < N; i++) { const q = i / 2 - BACK; if (q < 8) continue; while (gi < segs.length - 1 && q > segs[gi].e) gi++; const g = segs[gi], t = (q - g.s) / (g.e - g.s); H[i] = g.y + g.dh * bend(clamp(t, 0, 1), g.a, g.b) + (g.n ? g.amp * (1 - M.cos(t * g.n * M.PI * 2)) * .7 : 0); }
-  const ph = [r() * 6, r() * 6], am = [rr(14, 30), rr(3, 7)], wl = [rr(420, 620), rr(170, 240)];
-  const c = { lvl, seed, L, th, fe, bio, gates: [], segs, tops, items: [], coins: [], ramps: [], patches: [], secs: [], signs: [] };
+  const ph = [r() * 6, r() * 6], am = [rr(18, 32), rr(7, 11)], wl = [rr(460, 640), rr(230, 300)];
+  const c = { lvl, seed, L, th, fe, bio, gates: [], segs, tops, flats, items: [], coins: [], ramps: [], patches: [], secs: [], signs: [] };
   const cr = q => am[0] * M.sin(q / wl[0] * 6.283 + ph[0]) + am[1] * M.sin(q / wl[1] * 6.283 + ph[1]), c0 = cr(0); c.cx = q => (cr(q) - c0) * smooth((q - 5) / 160);
   c.h = q => { const f = clamp((q + BACK) * 2, 1, N - 3), i = f | 0, t = f - i, a = H[i - 1], b = H[i], d = H[i + 1], e = H[i + 2]; return b + .5 * t * (d - a + t * (2 * a - 5 * b + 4 * d - e + t * (3 * (b - d) + e - a))); }; // cubic, so slopes have no kinks
   // sections: bowl, split, bowl, split ... bowl
@@ -960,15 +960,15 @@ function genCourse(lvl, seed) { // pure data, no rendering
   const jr = rng(seed + 7717), jumps = c.jumps = [], minJ = lvl === 1 ? 1050 : 750, maxJ = lvl === 1 ? 2 : M.min(2 + lvl, 6), jz = c.jz = (q, a = 0, z = 0) => jumps.some(J => q > J.z0 - a && q < J.z1 + z); // some of the open bowls are cut by a ravine or blocked by a wall of ice
   const bowl = (len, to, E1) => { const b = { t: 'bowl', s: at, e: at + len, E0: pE, E1, kn: [] }, a0 = first ? 25 : at; b.links = to.map(v => [prev.reduce((p, x) => M.abs(x - v) < M.abs(p - v) ? x : p), v]); b.n = to.length; b.pc = (k, q) => lerp(b.links[k][0], b.links[k][1], smooth((q - a0) / (b.e - a0))); b.bulge = first ? 0 : 9; c.secs.push(b); at += len; first = false; return b; };
   while (at < L - 700) {
-    const n = +pick({ 2: 3, 3: 2.6 }), sp = n === 2 ? rr(72, 86) : rr(62, 70), sh = rr(-6, 6), cs = Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * sp + sh + rr(-2, 2)), E = M.max(-cs[0], cs[n - 1]) + TW + 4.5;
+    const n = +pick({ 2: 3, 3: 2.6 }), sp = n === 2 ? rr(72, 86) : rr(62, 70), sh = rr(-6, 6), cs = Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * sp + sh + rr(-2, 2)), wv = rr(9, 13), E = M.max(-cs[0], cs[n - 1]) + TW + 4.5 + wv * .8;
     const big = !first && at > minJ && jumps.length < maxJ && jr() < (lvl === 1 ? .5 : .62), b = bowl(first ? BACK + 240 : rr(190, 290) + (big ? 170 : 0), cs, E);
     if (big) { const t = ['ravine', 'wall', 'bridge', 'gate', 'double'][(seed + jumps.length * 2 + (jr() * 2 | 0)) % 5], snap = q => M.round((q + BACK - 4) / 2.5) * 2.5 + 4 - BACK, wide = 25 + 2.5 * M.min(lvl - 1, 6) + 2.5 * (jr() * 3 | 0), wall = t === 'wall' || t === 'gate', lip = snap(b.s + 112);
       const J = { t, wall, lip, a: wall ? lip + 37.5 : lip, z0: b.s + 4, z1: b.e - 20, H: 12.5 + .75 * M.min(lvl - 1, 6), us: b.links.map((_, k) => b.pc(k, lip)), len: 17.5, h: wall ? 5.6 : 4.6 }; J.b = J.a + (wall ? 3 : wide); J.gu = J.us.length > 1 ? (J.us[0] + J.us[1]) / 2 : 14; if (t === 'gate') { const m = J.us.length >> 1; J.gu = (J.us[m - 1] + J.us[m]) / 2; } J.free = jr() * J.us.length | 0; J.gaps = wall ? [] : [[J.a, J.b]]; J.lips = [lip]; if (t === 'double') { const l2 = J.b + 62.5; J.lips.push(l2); J.gaps.push([l2, l2 + wide]); J.end = l2 + wide; } else J.end = J.b; J.z1 = J.end + 62; jumps.push(J); }
     if (b.s > 0 && !big) for (let i = 0, m = 2 + (r() * 3 | 0); i < m; i++) { const kr = rr(12, 19); b.kn.push([rr(b.s + 45, b.e - 50), rr(-1, 1) * (M.min(b.E0, E) - 14), kr, kr * rr(.35, .55)]); }
     const len = rr(340, 520), ty = Object.keys(TRAILS).filter(k => !TRAILS[k].fest && !TRAILS[k].city); for (let i = ty.length - 1; i > 0; i--) { const j = r() * (i + 1) | 0;[ty[i], ty[j]] = [ty[j], ty[i]]; }
     if (fe && r() < .7) ty[r() * n | 0] = 'candy'; const pk = Array.from({ length: n }, () => 0); if (bio === BIO.city) { const free = pk.map((_, i) => i).filter(i => ty[i] !== 'candy'), a = free[r() * free.length | 0]; for (const i of n > 3 ? [a, (a + 2) % 4] : [a]) if (ty[i] !== 'candy') { ty[i] = 'park'; pk[i] = 1; } b.pk = pk; }
-    const p = { t: 'split', s: at, e: at + len, E0: E, E1: E, bulge: 0, n, pk, ty: ty.slice(0, n), kn: [], cs, wg: cs.map(() => [rr(2, 5), rr(1, 2.2), r() * 6]) }; const env0 = q => M.sin(clamp((q - p.s) / len, 0, 1) * M.PI);
-    p.pc = (k, q) => cs[k] + p.wg[k][0] * M.sin(q / len * 6.283 * p.wg[k][1] + p.wg[k][2]) * env0(q); p.off = (k, q) => { const e = env0(q); return TRAILS[p.ty[k]].off * e * e; };
+    const p = { t: 'split', s: at, e: at + len, E0: E, E1: E, bulge: 0, n, pk, ty: ty.slice(0, n), kn: [], cs, wg: cs.map(() => [rr(1, 3), rr(1, 2.2), r() * 6]), wv: [wv * (r() < .5 ? 1 : -1), M.max(1, M.round(len / 250))] }; const env0 = q => M.sin(clamp((q - p.s) / len, 0, 1) * M.PI);
+    p.sway = q => { const t = clamp((q - p.s) / len, 0, 1); return p.wv[0] * M.sin(t * M.PI * 2 * p.wv[1]) * smooth(M.min(t, 1 - t) * 5); }; p.pc = (k, q) => cs[k] + p.sway(q) + p.wg[k][0] * M.sin(q / len * 6.283 * p.wg[k][1] + p.wg[k][2]) * env0(q); p.off = (k, q) => { const e = env0(q); return TRAILS[p.ty[k]].off * e * e; };
     p.isl = Array.from({ length: n - 1 }, () => ({ a: rr(20, 36) * (bio ? bio.isl : 1), ph: r() * 6, notch: r() < .45 && len > 380 })); c.secs.push(p); p.ty.forEach((t, k) => c.signs.push([p.s + 20, k, t, p])); prev = cs; pE = E; at += len;
   }
   for (const J of jumps) { const A = J.z0 - 25, B = J.z1 + 15, ya = c.h(A), yb = M.min(c.h(B), ya - (B - A) * .06), d = yb - c.h(B); for (let i = 0; i < N; i++) { const q = i / 2 - BACK; if (q > A && q < B) H[i] = lerp(H[i] + d * smooth((q - A) / (B - A)), lerp(ya, yb, (q - A) / (B - A)), smooth(M.min(q - A, B - q) / 45)); else if (q >= B) H[i] += d; } }
@@ -987,6 +987,7 @@ function genCourse(lvl, seed) { // pure data, no rendering
       let e = M.sqrt(M.min(1, t * 3.6, (1 - t) * 3.6)); if (f.notch) e *= smooth(M.abs(t - .5) * (x.e - x.s) / 20 - .8); const hw = ((B - A) / 2 - TW) * e; if (hw < .6 || d0 >= hw) continue;
       const g = 1 - d0 / hw; y += f.a * e * (.78 + .22 * M.sin(q * .065 + f.ph)) * (smooth(g) * .45 + g * g * .55) + M.sin(q * .31 + u * .4) * g * 1.1;
     }
+    if (x.isl) { const cv = (x.sway(q + 14) - 2 * x.sway(q) + x.sway(q - 14)) / 196; if (cv) for (let k = 0; k < x.n; k++) { const d = u - x.pc(k, q), a = M.abs(d); if (a < TW * 1.7) y -= clamp(cv * 26, -.17, .17) * d * (1 - smooth((a - TW * .8) / (TW * .9))); } }
     for (const k of x.kn) { const d = M.hypot((q - k[0]) / 1.7, u - k[1]) / k[2]; if (d < 1) y += k[3] * smooth(1 - d); }
     return y;
   };
@@ -1084,7 +1085,8 @@ function genCourse(lvl, seed) { // pure data, no rendering
   if (bio === BIO.city) traffic(c);
   c.items = c.items.filter(i => i.k !== 'ring' || c.ramps.includes(i.rp)); for (const o of c.items.concat(c.coins)) if (o.rp) { (o.rp.sky = o.rp.sky || []).push(o); o.bu = o.u; o.by = o.y; } for (const p of c.ramps) if (p.sky) p.sky.sort((a, b) => a.s - b.s);
   c.homes = c.builds.filter(b => bld(b.k, fe, bio).home).sort((a, b) => a.s - b.s); c.gt = c.builds.find(b => b.k === 'gtree');
-  { const over = q => c.tops.some(t => q > t - 14 && q < t + 80); c.items = c.items.filter(i => i.y || !(i.k in HL) || !over(i.s)); c.ramps = c.ramps.filter(p => !c.tops.some(t => p.s1 > t - 50 && p.s0 < t + 60)); c.patches = c.patches.filter(p => !((p.k === 'mud' || p.k === 'powder') && c.tops.some(t => p.s1 > t - 130 && p.s0 < t + 130))); /* nothing sticky on the way up or just over the top */ const br = rng(seed + 88); for (const t of c.tops) { const x = c.sec(t), xb = c.sec(t - 70); if (br() < .36) for (let k = 0; k < xb.n; k++) { const u = xb.pc(k, t - 70) + (br() - .5) * 6; if (c.rel(t - 70, u) < .5 && !c.items.some(i => !i.y && i.k in HL && M.abs(i.s - t + 60) < 22 && M.abs((i.cu === undefined ? i.u : i.cu) - u) < 6)) c.patches.push({ k: 'boost', s0: t - 70, s1: t - 60, u0: u - 4, u1: u + 4, w: 8 }); } for (let k = 0; k < x.n; k++) for (const [d, y] of [[26, 4.2], [44, 6], [62, 7]]) if (c.sec(t + d) === x) c.coins.push({ s: t + d, u: x.pc(k, t + d), y, a: 1 }); } }
+  const br0 = rng(seed + 303); for (const [a, b] of c.flats) { if (jz(a, 40, 40)) continue; const x = c.sec(a + 12); for (let k = 0; k < x.n; k++) { const u = x.pc(k, a + 12); if (c.rel(a + 12, u) < .5 && !c.items.some(i => !i.y && i.k in HL && i.s > a && i.s < a + 40 && M.abs((i.cu === undefined ? i.u : i.cu) - u) < 6)) { c.patches = c.patches.filter(p => !(p.k !== 'ice' && p.s1 > a && p.s0 < a + 50 && p.u1 > u - 5 && p.u0 < u + 5)); c.patches.push({ k: 'boost', s0: a + 12, s1: a + 22, u0: u - 4, u1: u + 4, w: 8 }); } if (br0() < .6) for (let q = a + 55; q < b - 10; q += 18) if (c.sec(q) === x) c.coins.push({ s: q, u: x.pc(k, q), y: 1.1, a: 1 }); } }
+  { const over = q => c.tops.some(t => q > t - 14 && q < t + 80); c.items = c.items.filter(i => i.y || !(i.k in HL) || !over(i.s)); c.ramps = c.ramps.filter(p => !c.tops.some(t => p.s1 > t - 50 && p.s0 < t + 60)); c.patches = c.patches.filter(p => !((p.k === 'mud' || p.k === 'powder') && c.tops.some(t => p.s1 > t - 130 && p.s0 < t + 130))); /* nothing sticky on the way up or just over the top */ const br = rng(seed + 88); for (const t of c.tops) { const x = c.sec(t), xb = c.sec(t - 70); if (br() < .36) for (let k = 0; k < xb.n; k++) { const u = xb.pc(k, t - 70) + (br() - .5) * 6; if (c.rel(t - 70, u) < .5 && !c.items.some(i => !i.y && i.k in HL && M.abs(i.s - t + 60) < 22 && M.abs((i.cu === undefined ? i.u : i.cu) - u) < 6)) c.patches.push({ k: 'boost', s0: t - 70, s1: t - 60, u0: u - 4, u1: u + 4, w: 8 }); } for (let k = 0; k < x.n; k++) for (const [d, y] of [[24, 2.4], [38, 3], [52, 2.6]]) if (c.sec(t + d) === x) c.coins.push({ s: t + d, u: x.pc(k, t + d), y, a: 1 }); } }
   { // places for surprise presents: along every path, close to its middle, with nothing in the way before or after. Each run fills some of them (see hidePresents)
     const g = rng(seed + 4421), solid = c.items.filter(i => !i.y && i.k in HL); for (let q = 110; q < L - 60; q += 85) { const x = c.sec(q); for (let k = 0; k < x.n; k++) { const road = c.bio === BIO.city && !(x.pk && x.pk[k]); let m = x.pc(k, q); for (let j = 0; j < 5; j++) { const s0 = q + g() * 50, d = road ? (g() < .5 ? -1 : 1) * (9 + g() * 3) : (g() * 2 - 1) * 6.5, u = x.pc(k, s0) + d; if (c.sec(s0) !== x || c.rel(s0, u) > .5 || jz(s0, 30, 30) || solid.some(o => o.s > s0 - 16 && o.s < s0 + 12 && M.abs((o.cu === undefined ? o.u : o.cu) - u) < (o.cu === undefined ? (WIDE[o.k] || 1) + 2.6 : 12)) || c.builds.some(b => b.hit && b.hit.some(h => M.abs(h.s - s0) < 12 && M.abs(h.u - u) < (h.z || 1) + 3)) || c.ramps.some(p => s0 > p.s0 - 6 && s0 < p.s1 + 30 && M.abs(p.u - u) < p.w + 2)) continue; c.items.push({ k: 'surprise', s: s0, u, y: 1.3, a: 0, ln: k }); break; } } } }
   c.items.sort((a, b) => a.s - b.s); c.coins.sort((a, b) => a.s - b.s); c.patches.sort((a, b) => a.s0 - b.s0); return c;
@@ -1095,7 +1097,7 @@ const ground = (q, u) => C.terr(q, u) + rampAt(q, u);
 
 /* ---------- course meshes ---------- */
 let blocks = null, world = null, coinMesh, bellMesh, vis = [], pineGeo, pineLowGeo, chunks = [], bestLine = null;
-const CW = []; for (let u = -232; u <= 232;) { CW.push(u); u += M.abs(u + (u < 0 ? 1 : 0)) >= 100 ? 12 : 3.5; }
+const CW = []; for (let u = -232; u <= 232;) { CW.push(u); u += M.abs(u + (u < 0 ? 1 : 0)) >= 118 ? 12 : 3.5; }
 const D4 = new T.Object3D();
 const place = (o, q, u, y) => { o.position.set(C.cx(q) + u, y, -q); return o; };
 function strip(s0, s1, u0, u1, mat, off, vr, hf) {
@@ -1118,7 +1120,7 @@ function* buildChunk(a) { // terrain, pines and trail poles for 40 m of valley, 
     const q = a + i * step, R0 = Y[i], R1 = Y[i + 1], R2 = Y[i + 2], E = c.E(q), x0 = c.cx(q); for (let j = 0; j < nc; j++) {
       const u = CW[j], y = R1[j], dq = (R2[j] - R0[j]) / (2 * step), ja = M.max(0, j - 1), jb = M.min(nc - 1, j + 1), du = (R1[jb] - R1[ja]) / (CW[jb] - CW[ja]), l = M.hypot(dq, du, 1);
       P.push(x0 + u, y, -q); N.push(-du / l, 1 / l, dq / l); U.push(u / 9, q / 9);
-      const steep = M.hypot(dq, du), au = M.abs(u); k.copy(au > E + 6 ? cs : cb); if (steep < .5) k.lerp(ct, clamp((TW - 1 - c.trail(q, u)) / 4, 0, 1)); k.lerp(rk, smooth((steep - .95) / .6) * .85); if (c.jumps.length && c.jumps.some(J => J.gaps.some(p => q > p[0] - 1 && q < p[1] + 1)) && (steep > 2 || y < c.terr(q, u) - 4)) k.set(y < c.terr(q, u) - 4 ? c.bio && c.bio.colD || ICE_D : c.bio && c.bio.colL || ICE_L); Co.push(k.r, k.g, k.b);
+      const steep = M.hypot(dq, du), au = M.abs(u); k.copy(au > E + 6 ? cs : cb); if (steep < .5) { const g = clamp((TW - .5 - c.trail(q, u)) / 3.5, 0, 1); k.lerp(ct, g); if (c.sec(q).isl) { k.r *= 1 - .17 * g; k.g *= 1 - .095 * g; k.b *= 1 - .03 * g; } } /* the groomed track is a shade deeper, so its curves show */ k.lerp(rk, smooth((steep - .95) / .6) * .85); if (c.jumps.length && c.jumps.some(J => J.gaps.some(p => q > p[0] - 1 && q < p[1] + 1)) && (steep > 2 || y < c.terr(q, u) - 4)) k.set(y < c.terr(q, u) - 4 ? c.bio && c.bio.colD || ICE_D : c.bio && c.bio.colL || ICE_L); Co.push(k.r, k.g, k.b);
       if (i && j) { const x = i * nc + j; I.push(x - nc - 1, x - nc, x - 1, x - nc, x, x - 1); }
     }
     yield;
@@ -1243,6 +1245,9 @@ let ti = 0, tl = null;
 function track(on) { if (!on) { tl = null; return; } if (tl && P.s - tl.s < .9) return; const y = ground(P.s, P.u) + .06, x = C.cx(P.s) + P.u, n = { s: P.s, x, y, z: -P.s }; if (tl) for (const [k, sd] of [[0, -.45], [1, .45]]) { const w = .09, a = [tl.x + sd - w, tl.y, tl.z], b = [tl.x + sd + w, tl.y, tl.z], c = [x + sd - w, y, n.z], d = [x + sd + w, y, n.z]; tp.set([...a, ...b, ...c, ...b, ...d, ...c], ti * 18); ti = (ti + 1) % TN; } tgeo.attributes.position.needsUpdate = true; tl = n; }
 
 /* ---------- physics (track space: s forward, u sideways, y up) ---------- */
+const AIRG = 38; // gravity in the air and for leaving the ground: stronger than the pull along a slope (GR), so sleds hug the hills and jumps are short and firm. Ravines and walls keep GR, their jumps are measured for it
+// hilltops throw a fast sled into the air; the smaller bumps in between need more than twice as much to do it
+const fallG = q => C.jz(q) ? GR : AIRG;
 const GR = 20, VMAX = 125, FR = 2.5, COIN = 3; let P, mode = 'home', time = 0;
 const ev = { smash() { }, trail() { }, empty() { }, bell() { }, bounce() { }, gate() { }, deliver() { }, tree() { }, coin() { }, boost() { }, hit() { }, land() { }, power() { }, ring() { }, win() { }, lose() { }, shield() { }, near() { }, hop() { }, wind() { }, combo() { }, gem() { }, burst() { }, dig() { }, warn() { }, bump() { }, wall() { }, fall() { }, cleared() { } };
 const DL = [], giftM = [0xe2283a, 0x18a08a, 0x5b4aa8].map((c, i) => { const m = mesh(gift(.7, .6, c, i ? 0xffffff : 0xffe14d)); m.visible = false; scene.add(m); return m; }); let gn = 0;
@@ -1296,7 +1301,7 @@ function aimSky() {
     if (s < p.s0) { u = clamp(u + tn * (p.s0 - s), p.u - p.w * .8, p.u + p.w * .8); s = p.s0; bt = .45; } if (v < 5) return; let sl = 0, n = 1; const l = p.s1 - p.s0;
     for (let i = 0; i < 90 && s < p.s1; i++) { const t = (s - p.s0) / l; sl = C.gs(s, u) + p.h * t * (3.2 - 1.8 * t) / l; n = M.sqrt(1 + sl * sl); v = clamp(v + (push() - GR * sl / n - drag(v) - FR) * dt, 3, VMAX); bt -= dt; s += v / n * dt; } y = C.terr(p.s1, u) + p.h; vy = (v / n * M.max(sl, 0) * .8 + 2.4) * K.rampv; v /= n; }
   while (j < p.sky.length && p.sky[j].s < s) j++;
-  for (let i = 0; i < 200 && j < p.sky.length; i++) { v = clamp(v + (push() - drag(v) * .7) * dt, 0, VMAX); bt -= dt; vy -= GR * K.air * dt; s += v * dt; y += vy * dt; u += (air ? v * M.sin(P.ph) : 0) * dt;
+  for (let i = 0; i < 200 && j < p.sky.length; i++) { v = clamp(v + (push() - drag(v) * .7) * dt, 0, VMAX); bt -= dt; vy -= fallG(s) * K.air * dt; s += v * dt; y += vy * dt; u += (air ? v * M.sin(P.ph) : 0) * dt;
     while (j < p.sky.length && p.sky[j].s <= s) { const o = p.sky[j++], e = air ? .4 : .2; if (!o.a) continue; const g = C.terr(o.s, o.u), w = o.k ? M.max(2.3, y - g + .8) : M.max(1.2, y - g + .8); o.y = lerp(o.y, w, e); if (o.k) { o.y0 = g; if (o.o) place(o.o, o.s, o.u, g + o.y); } else o.y0 = g + o.y; } }
 }
 function drop(J, why, floor, stop) { P.st = 'lost'; P.end = 0; P.why = why; P.fall = { floor, stop }; P.gr = false; P.on = false; P.burn = 0; if (why === 'wall') { P.vs = P.v = 0; P.vy = M.min(P.vy, 0); ev.wall(J); } else { P.vs *= .55; P.v = P.vs; ev.fall(J); } }
@@ -1334,10 +1339,10 @@ function step(dt) {
     const g = C.terr(P.s, P.u) + r1, cur = (C.gs(P.s + 1, P.u) - C.gs(P.s - 1, P.u)) / 2;
     if (r0 - r1 > .5 && P.v > 6) { P.gr = false; P.y = g + r0 - r1; P.vy = (h * M.max(sl, 0) * .8 + 2.4) * K.rampv; P.vs = h; P.air = 0; }
     else if (C.jumps.length && r1 === 0 && C.gap(P.s, P.u)) { P.gr = false; P.y = g; P.vy = h * clamp(sl, -.3, .1); P.vs = h; P.air = 0; }
-    else if (-cur * vs * vs > GR * 1.15 && P.v > 14) { P.gr = false; P.vy = h * sl; P.vs = h; P.air = 0; P.y = M.max(P.y, g); }
+    else if (P.v > 14 && -cur * vs * vs > fallG(P.s) * (C.jz(P.s) || C.tops.some(t => M.abs(P.s - t) < 45) ? 1.05 : 2.5)) { P.gr = false; P.vy = h * sl; P.vs = h; P.air = 0; P.y = M.max(P.y, g); }
     else P.y = g;
   } else {
-    P.air += dt; P.vs = clamp(P.vs + (thrust - drag * .7) * dt, 0, VMAX); P.vy -= GR * K.air * dt; const c = M.cos(P.ph), z = M.sin(P.ph); P.s += P.vs * c * dt; P.u += P.vs * z * dt; P.uv = P.vs * z; P.y += P.vy * dt; P.v = P.vs;
+    P.air += dt; P.vs = clamp(P.vs + (thrust - drag * .7) * dt, 0, VMAX); P.vy -= fallG(P.s) * K.air * dt; const c = M.cos(P.ph), z = M.sin(P.ph); P.s += P.vs * c * dt; P.u += P.vs * z * dt; P.uv = P.vs * z; P.y += P.vy * dt; P.v = P.vs;
     const g = C.gap(P.s, P.u) ? -1e9 : ground(P.s, P.u); if (P.y <= g) { const sl = C.gs(P.s, P.u) * c + C.gu(P.s, P.u) * z, n = M.sqrt(1 + sl * sl); P.v = M.max((P.vs + P.vy * sl) / n, P.vs * (sl > .45 ? .6 : .96)); P.gr = true; P.y = g; if (K.land && P.air > .5 && P.st === 'run') P.bt = M.max(P.bt, .3); ev.land(P.air, -P.vy + P.vs * sl); P.air = 0; }
   }
   if (P.st === 'run' && C.jumps.length) hurdles();
